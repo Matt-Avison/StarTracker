@@ -1,8 +1,8 @@
-const CACHE = 'celestial-nav-shell-v2';
+const CACHE = 'celestial-nav-shell-v4-sensor-schema';
 // Add new local modules, libraries and catalog files here before offline use.
-const FILES = ['./', './index.html', './manifest.json', './style.css', './main.js', './icons.js', './views/home.js', './views/placeholder.js', './views/tool01.js', './views/tool02.js', './views/tool03.js', './views/tool04.js', './views/settings.js', './views/about.js'];
+const FILES = ['./', './index.html', './manifest.json', './style.css', './telemetry.css', './main.js', './icons.js', './views/home.js', './views/placeholder.js', './views/tool01.js', './views/tool02.js', './views/tool03.js', './views/tool04.js', './views/settings.js', './views/about.js', './components/sensor_readout.js', './modules/imu.js'];
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)));
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES.map(url => new Request(url, { cache: 'reload' })))));
 });
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {

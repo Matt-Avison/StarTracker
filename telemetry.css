@@ -1,0 +1,36 @@
+/* Append these rules to your existing style.css. */
+.telemetry-group {
+    min-width: 0;
+    margin: 16px 0;
+    padding: 14px;
+    background: #1c2635;
+    border: 1px solid #344155;
+    border-radius: 12px;
+}
+.telemetry-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    margin-top: 8px;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+.telemetry-table th,
+.telemetry-table td {
+    padding: 8px 3px;
+    border-bottom: 1px solid #344155;
+    text-align: left;
+    overflow-wrap: anywhere;
+    font-weight: normal;
+}
+.telemetry-table th:first-child { width: 40%; color: var(--muted); }
+.telemetry-table th:last-child { width: 17%; }
+.telemetry-table td:last-child { color: var(--muted); }
+.telemetry-table tr:last-child > * { border-bottom: 0; }
+
+.telemetry-table td[data-status="unavailable"],
+.telemetry-table td[data-status="pending"],
+.telemetry-table td[data-status="denied"],
+.telemetry-table td[data-status="stale"] {
+    color: var(--muted);
+}

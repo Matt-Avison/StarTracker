@@ -9,7 +9,7 @@ import { render as about } from './views/about.js';
 
 // Register additional tools and toolbar destinations here.
 const tools = [
-  { id: 'tool01', title: 'Tool 01', icon: 'stars', render: tool01 },
+  { id: 'tool01', title: 'Sensor Telemetry', icon: 'stars', render: tool01 },
   { id: 'tool02', title: 'Tool 02', icon: 'compass', render: tool02 },
   { id: 'tool03', title: 'Tool 03', icon: 'activity', render: tool03 },
   { id: 'tool04', title: 'Tool 04', icon: 'database', render: tool04 }
@@ -25,11 +25,13 @@ const back = document.querySelector('#back');
 const nav = document.querySelector('#toolbar');
 nav.innerHTML = toolbar.map(item => `<button data-route="${item.id}">${icon(item.icon)}<span>${item.label}</span></button>`).join('');
 
+let cleanupView;
 function showView() {
+  cleanupView?.();
   const route = routes.get(location.hash.slice(1)) || routes.get('home');
   document.querySelector('#title').textContent = route.title;
   back.hidden = route.id === 'home';
-  route.render(view, tools);
+  cleanupView = route.render(view, tools);
   view.scrollTop = 0;
   for (const button of nav.querySelectorAll('button')) {
     if (button.dataset.route === route.id) button.setAttribute('aria-current', 'page');

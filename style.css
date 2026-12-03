@@ -1,16 +1,276 @@
-:root { color-scheme: dark; font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; background: #10151e; color: #f1f5f9; --muted: #a0aec0; --accent: #93b9ed; }
-* { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
-header { padding: calc(20px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 12px max(20px, env(safe-area-inset-left)); }
-h1 { font-size: 28px; margin: 8px 0; } h2 { font-size: 17px; margin: 0; } p { color: var(--muted); line-height: 1.5; }
-main { flex: 1; min-height: 0; overflow: auto; padding: 0 max(20px, env(safe-area-inset-right)) 20px max(20px, env(safe-area-inset-left)); outline: none; }
-button { font: inherit; color: inherit; cursor: pointer; border: 1px solid #344155; background: #1c2635; border-radius: 12px; min-height: 44px; padding: 12px; -webkit-tap-highlight-color: transparent; }
-button:active { background: #30435b; } button:focus-visible { outline: 2px solid var(--accent); } [hidden] { display: none !important; }
-.tool-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; max-width: 700px; }
-.tool { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 8px; min-height: 132px; padding: 16px; }
-.tool svg { margin-bottom: 8px; color: var(--accent); } small { color: var(--muted); }
-nav { display: flex; flex-shrink: 0; border-top: 1px solid #344155; background: #151d29; padding: 6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left)); }
-nav button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--muted); font-size: 12px; }
-nav button[aria-current="page"] { color: var(--accent); } svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.back { background: transparent; border: 0; color: var(--accent); padding-left: 0; }
-.placeholder { border: 1px dashed #344155; border-radius: 14px; padding: 24px; margin-top: 16px; }
+/* =========================================================
+   Global Theme
+   ========================================================= */
+
+:root {
+    color-scheme: dark;
+    font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+
+    background: #10151e;
+    color: #f1f5f9;
+
+    --muted: #a0aec0;
+    --accent: #93b9ed;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+
+/* =========================================================
+   Application Layout
+   ========================================================= */
+
+html {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+body {
+    margin: 0;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+
+    display: flex;
+    flex-direction: column;
+}
+
+header {
+    flex-shrink: 0;
+
+    padding:
+        calc(20px + env(safe-area-inset-top))
+        max(20px, env(safe-area-inset-right))
+        12px
+        max(20px, env(safe-area-inset-left));
+}
+
+main {
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+
+    overflow-y: auto;
+    overflow-x: hidden;
+
+    padding:
+        0
+        max(20px, env(safe-area-inset-right))
+        20px
+        max(20px, env(safe-area-inset-left));
+
+    outline: none;
+}
+
+
+/* =========================================================
+   Typography
+   ========================================================= */
+
+h1 {
+    font-size: 28px;
+    margin: 8px 0;
+}
+
+h2 {
+    font-size: 17px;
+    margin: 0;
+}
+
+p {
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+small {
+    color: var(--muted);
+}
+
+
+/* =========================================================
+   Common Buttons
+   ========================================================= */
+
+button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+
+    background: #1c2635;
+    border: 1px solid #344155;
+    border-radius: 12px;
+
+    min-height: 44px;
+    padding: 12px;
+
+    -webkit-tap-highlight-color: transparent;
+}
+
+button:active {
+    background: #30435b;
+}
+
+button:focus-visible {
+    outline: 2px solid var(--accent);
+}
+
+
+/* =========================================================
+   Icons
+   ========================================================= */
+
+svg {
+    width: 24px;
+    height: 24px;
+
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+
+/* =========================================================
+   Main Menu
+   ========================================================= */
+
+.tool-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    gap: clamp(8px, 3vw, 16px);
+
+    width: 100%;
+    max-width: 700px;
+}
+
+.tool {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+
+    text-align: left;
+    gap: 8px;
+
+    min-width: 0;
+    min-height: clamp(100px, 17dvh, 160px);
+    padding: clamp(12px, 4vw, 20px);
+
+    overflow-wrap: anywhere;
+}
+
+.tool svg {
+    margin-bottom: 8px;
+    color: var(--accent);
+}
+
+
+/* =========================================================
+   Persistent Navigation Toolbar
+   ========================================================= */
+
+nav {
+    display: flex;
+    flex-shrink: 0;
+
+    background: #151d29;
+    border-top: 1px solid #344155;
+
+    padding:
+        6px
+        max(8px, env(safe-area-inset-right))
+        calc(6px + env(safe-area-inset-bottom))
+        max(8px, env(safe-area-inset-left));
+}
+
+nav button {
+    flex: 1;
+    min-width: 0;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    gap: 4px;
+
+    border: 0;
+    background: transparent;
+
+    color: var(--muted);
+    font-size: 12px;
+}
+
+nav button[aria-current="page"] {
+    color: var(--accent);
+}
+
+
+/* =========================================================
+   Secondary Views
+   ========================================================= */
+
+.back {
+    background: transparent;
+    border: 0;
+
+    color: var(--accent);
+    padding-left: 0;
+}
+
+.placeholder {
+    border: 1px dashed #344155;
+    border-radius: 14px;
+
+    padding: 24px;
+    margin-top: 16px;
+}
+
+
+/* =========================================================
+   Utility Rules
+   ========================================================= */
+
+[hidden] {
+    display: none !important;
+}
+
+
+/* =========================================================
+   Responsive Layout - Short Screens / Landscape
+   ========================================================= */
+
+@media (max-height: 500px) {
+
+    header {
+        padding-top: calc(8px + env(safe-area-inset-top));
+        padding-bottom: 8px;
+    }
+
+    h1 {
+        font-size: 22px;
+        margin: 4px 0;
+    }
+
+    .tool {
+        min-height: 90px;
+        padding: 12px;
+        gap: 4px;
+    }
+
+    .tool svg {
+        margin-bottom: 2px;
+    }
+
+    .tool-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        max-width: none;
+    }
+
+    nav button {
+        padding: 6px;
+    }
+}
