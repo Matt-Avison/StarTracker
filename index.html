@@ -1,0 +1,49 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="manifest" href="./manifest.json">
+    <title>Celestial Nav</title>
+
+    <style>
+        body {
+            background: #121212;
+            color: white;
+            font-family: sans-serif;
+            text-align: center;
+            padding-top: 80px;
+        }
+
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            border-radius: 12px;
+            padding: 24px 48px;
+            font-size: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Celestial Nav</h1>
+    <button id="test">Press Me</button>
+
+    <script>
+        const button = document.getElementById("test");
+        let active = false;
+
+        button.onclick = () => {
+            active = !active;
+            button.style.background = active ? "#16a34a" : "#2563eb";
+        };
+
+        if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.register("./sw.js");
+        }
+    </script>
+
+</body>
+</html>
