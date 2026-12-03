@@ -1,49 +1,17 @@
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="manifest" href="./manifest.json">
-    <title>Celestial Nav</title>
-
-    <style>
-        body {
-            background: #121212;
-            color: white;
-            font-family: sans-serif;
-            text-align: center;
-            padding-top: 80px;
-        }
-
-        button {
-            background: #2563eb;
-            color: white;
-            border: none;
-            border-radius: 12px;
-            padding: 24px 48px;
-            font-size: 20px;
-        }
-    </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10151e">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="./style.css">
+  <title>Celestial Nav</title>
 </head>
 <body>
-
-    <h1>Celestial Nav</h1>
-    <button id="test">Press Me</button>
-
-    <script>
-        const button = document.getElementById("test");
-        let active = false;
-
-        button.onclick = () => {
-            active = !active;
-            button.style.background = active ? "#16a34a" : "#2563eb";
-        };
-
-        if ("serviceWorker" in navigator) {
-            navigator.serviceWorker.register("./sw.js");
-        }
-    </script>
-
+  <header><button id="back" class="back" hidden>← Back</button><h1 id="title">Celestial Nav</h1></header>
+  <main id="view" tabindex="-1"></main>
+  <nav id="toolbar" aria-label="Main navigation"></nav>
+  <script type="module" src="./main.js"></script>
 </body>
 </html>
