@@ -1,2 +1,6 @@
 import { renderPlaceholder } from './placeholder.js';
-export function render(container) { renderPlaceholder(container, 'About'); }
+export function render(container) {
+    container.innerHTML = `
+        <p>Placeholder</p>
+    `;
+}

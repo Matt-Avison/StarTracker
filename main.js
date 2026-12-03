@@ -15,7 +15,7 @@ const tools = [
   { id: 'tool04', title: 'Tool 04', icon: 'database', render: tool04 }
 ];
 const toolbar = [
-  { id: 'home', title: 'Celestial Nav', label: 'Home', icon: 'home', render: home },
+  { id: 'home', title: 'Yeehaw', label: 'Home', icon: 'home', render: home },
   { id: 'settings', title: 'Settings', label: 'Settings', icon: 'settings', render: settings },
   { id: 'about', title: 'About', label: 'About', icon: 'info', render: about }
 ];
