@@ -10,12 +10,12 @@ import { render as about } from './views/about.js';
 // Register additional tools and toolbar destinations here.
 const tools = [
   { id: 'tool01', title: 'Sensor Telemetry', icon: 'stars', render: tool01 },
-  { id: 'tool02', title: 'Tool 02', icon: 'compass', render: tool02 },
+  { id: 'tool02', title: 'Celestial Navigation', icon: 'compass', render: tool02 },
   { id: 'tool03', title: 'Tool 03', icon: 'activity', render: tool03 },
   { id: 'tool04', title: 'Tool 04', icon: 'database', render: tool04 }
 ];
 const toolbar = [
-  { id: 'home', title: 'Yeehaw', label: 'Home', icon: 'home', render: home },
+  { id: 'home', title: 'Celestial Nav', label: 'Home', icon: 'home', render: home },
   { id: 'settings', title: 'Settings', label: 'Settings', icon: 'settings', render: settings },
   { id: 'about', title: 'About', label: 'About', icon: 'info', render: about }
 ];
@@ -43,7 +43,10 @@ document.addEventListener('click', event => {
   const button = event.target.closest('[data-route]');
   if (button) navigate(button.dataset.route);
 });
-back.addEventListener('click', () => navigate('home'));
+back.addEventListener('click', () => {
+  if (location.hash === '#tool02' && view.dispatchEvent(new Event('tool-back', { cancelable: true })) === false) return;
+  navigate('home');
+});
 window.addEventListener('hashchange', showView);
 showView();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(console.error);
