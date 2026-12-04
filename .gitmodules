@@ -1,0 +1,3 @@
+[submodule "lib/StellarNavTools"]
+	path = lib/StellarNavTools
+	url = https://github.com/Matt-Avison/StellarNavTools.git

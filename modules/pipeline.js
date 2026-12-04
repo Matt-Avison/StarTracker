@@ -1,5 +1,6 @@
 export const titles = ['Image Acquisition', 'Star Detection', 'Camera & Lens Corrections', 'Star Identification', 'Orientation Solver', 'Location Estimates'];
 export const stages = titles.map(title => ({ title, status: 'pending', output: null, error: null, config: {} }));
+stages[1].config = {method:'connected_components', threshold:200, max_candidates:20};
 export function invalidate(index = 0) {
     for (const stage of stages.slice(index)) {
         if (stage.output?.url) URL.revokeObjectURL(stage.output.url);
