@@ -1,6 +1,6 @@
 import { detectStars, stopPython } from '../modules/python_runtime.js';
 import { stages, ready, invalidate, complete, fail, exportLog } from '../modules/pipeline.js';
-import { openCamera, capture, loadImage } from '../modules/image_acquisition.js';
+import { openCamera, capture, loadImage, sampleIMU } from '../modules/image_acquisition.js';
 export function render(container) {
     let detectionToken = 0;
     let page = 'menu', stream = null, generation = 0, disposed = false;
@@ -24,7 +24,7 @@ export function render(container) {
         button('Export log', exportLog, actions);
     }
     function inspector(i) { if(i===1) return detectionInspector(); stop(); page='detail'; container.replaceChildren(); text(stages[i].title); text(stages[i].error || 'No output available. This stage is not implemented yet.'); }
-    function config(i) { if(i===1) return detectionConfig(); stop(); page='detail'; container.replaceChildren(); text(`${stages[i].title} — Configuration`); text(i===0 ? 'Rear camera preferred. Live browser capture; exposure controls depend on the device. Imported images have no synchronized IMU data.' : 'Configuration options will be added with this stage.'); }
+    function config(i) { if(i===1) return detectionConfig(); stop(); page='detail'; container.replaceChildren(); text(`${stages[i].title} — Configuration`); text(i===0 ? 'System camera requests native capture; Night Mode availability depends on iOS. Import native Night Mode photos if needed. Assign UTC and IMU independently.' : 'Configuration options will be added with this stage.'); }
     async function runDetection() {
         if (!ready(1) || stages[1].status === 'running') return;
         const token = ++detectionToken, source = stages[0].output;
@@ -81,24 +81,47 @@ export function render(container) {
     }
     function acquisition() {
         stop(); page='detail'; container.replaceChildren(); const s=stages[0], out=s.output;
-        const preview=button('', () => out ? imageActions() : camera()); preview.className='pipeline-preview';
-        if(out) { const img=document.createElement('img'); img.src=out.url; img.alt='Captured sky image'; preview.append(img); } else preview.textContent='Tap to open camera';
-        const input=document.createElement('input'); input.type='file'; input.accept='image/*'; input.hidden=true; container.append(input);
-        button('Load existing image',()=>input.click());
-        input.onchange=async()=>{ if(!input.files[0])return; const token=++generation; try {const result=await loadImage(input.files[0]); if(disposed||token!==generation){URL.revokeObjectURL(result.url);return;} detectionToken++;stopPython();complete(0,result); acquisition();}catch(e){if(!disposed&&token===generation){fail(0,e);acquisition();}} };
+        const preview=button('', () => out ? imageActions() : systemInput.click()); preview.className='pipeline-preview';
+        if(out) { const img=document.createElement('img'); img.src=out.url; img.alt='Captured sky image'; preview.append(img); } else preview.textContent='Tap to open system camera';
+        function picker(source, system) {
+            const input=document.createElement('input'); input.type='file'; input.accept='image/*'; input.hidden=true;
+            if(system) input.setAttribute('capture','environment');
+            container.append(input);
+            input.onchange=async()=>{ if(!input.files[0])return; const token=++generation; try {const result=await loadImage(input.files[0],source); if(disposed||token!==generation){URL.revokeObjectURL(result.url);return;} detectionToken++;if(stages[1].status==='running')stopPython();complete(0,result); acquisition();}catch(e){if(!disposed&&token===generation){alert(String(e));acquisition();}} };
+            return input;
+        }
+        const systemInput=picker('system camera request',true), importInput=picker('imported image',false);
+        button('System camera',()=>systemInput.click());
+        button('Load existing image',()=>importInput.click());
+        button('Live browser camera',camera);
+        if(out) {
+            function updateMetadata(values) {
+                Object.assign(out,values);
+                // Image geometry and star detections are unchanged; location is not.
+                invalidate(5);
+                acquisition();
+            }
+            button('Use current UTC time',()=>updateMetadata({utc:new Date().toISOString(),timeSource:'manual current time override'}));
+            const imuButton=button('Capture current IMU',async()=>{
+                const token=generation; imuButton.disabled=true; imuButton.textContent='Sampling IMU…';
+                try {const result=await sampleIMU();if(!disposed&&token===generation&&stages[0].output===out)updateMetadata({...result,imuSource:'manual current IMU override'});}
+                catch(e){if(!disposed&&token===generation){alert(String(e));imuButton.disabled=false;imuButton.textContent='Capture current IMU';}}
+            });
+            button('Clear assigned time / IMU',()=>updateMetadata({utc:null,sensors:null,imuUTC:null,screenAngle:null,timeSource:null,imuSource:null}));
+        }
         if(s.error) text(s.error);
         text(`UTC: ${out?.utc ?? '—'}`); text(`Image: ${out ? `${out.width} × ${out.height}` : '—'}`);
         for(const [key,label] of [['orientation','Orientation'],['gravityAcceleration','Acceleration including gravity'],['acceleration','Linear acceleration'],['angularVelocity','Angular velocity'],['compass','Compass']]) {
             const sample=out?.sensors?.[key]; const fields=key==='orientation'?['alpha','beta','gamma']:key==='compass'?['heading','accuracy']:['x','y','z'];
-            text(`${label}: ${fields.map(f=>`${f}: ${Number.isFinite(sample?.[f])?sample[f].toFixed(3):'—'}`).join(' · ')} ${sample?.unit??''} ${sample ? `(${sample.status}; age ${sample.timestamp ? Date.parse(out.utc)-sample.timestamp : '—'} ms)` : ''}`);
+            text(`${label}: ${fields.map(f=>`${f}: ${Number.isFinite(sample?.[f])?sample[f].toFixed(3):'—'}`).join(' · ')} ${sample?.unit??''} ${sample ? `(${sample.status}; age ${sample.timestamp ? Date.parse(out.imuUTC ?? out.utc)-sample.timestamp : '—'} ms)` : ''}`);
         }
-        if(out) text(out.timing);
+        if(out) { text(`Image source: ${out.source}`); text(`Time source: ${out.timeSource ?? 'not assigned'}`); text(`IMU UTC: ${out.imuUTC ?? '—'}`); text(`IMU source: ${out.imuSource ?? 'not assigned'}`); text('Assigned metadata may not match the original exposure. Keep the device steady.'); }
     }
     function imageActions() { page='detail'; container.replaceChildren(); button('View full image',()=>{container.replaceChildren(); const img=document.createElement('img');img.className='pipeline-full';img.src=stages[0].output.url;container.append(img);button('Back to acquisition',acquisition);}); button('Take new image',camera); button('Cancel',acquisition); }
     async function camera() {
         stop(); page='detail'; container.replaceChildren(); const token=generation;
         const video=document.createElement('video');video.className='pipeline-full';video.playsInline=true;video.muted=true;container.append(video);
-        const shutter=button('Capture image',async()=>{shutter.disabled=true;try{const result=await capture(video);if(disposed||token!==generation){URL.revokeObjectURL(result.url);return;}detectionToken++;stopPython();complete(0,result);acquisition();}catch(e){if(!disposed&&token===generation){fail(0,e);acquisition();}}}); shutter.disabled=true;
+        const shutter=button('Capture image',async()=>{shutter.disabled=true;try{const result=await capture(video);if(disposed||token!==generation){URL.revokeObjectURL(result.url);return;}detectionToken++;if(stages[1].status==='running')stopPython();complete(0,result);acquisition();}catch(e){if(!disposed&&token===generation){fail(0,e);acquisition();}}}); shutter.disabled=true;
         button('Cancel',acquisition);
         try { const opened=await openCamera(video);if(disposed||token!==generation){opened.getTracks().forEach(t=>t.stop());return;}stream=opened;shutter.disabled=false; }catch(e){if(!disposed&&token===generation){fail(0,e);acquisition();}}
     }
