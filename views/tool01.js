@@ -11,18 +11,18 @@ export function render(container) {
     container.append(intro, enable, status);
     const axes = unit => ['x', 'y', 'z'].map(axis => [axis, axis.toUpperCase(), unit]);
     const definitions = [
-        ['acceleration', 'Acceleration (without gravity), axes('m/s²')],
-        ['gravityAcceleration', 'Acceleration (Raw)', axes('m/s²')],
+        ['gravityAcceleration', 'Accelerometer (Raw)', axes('m/s²')],
+        ['acceleration', 'Accelerometer (Excluding Gravity), axes('m/s²')],
         ['angularVelocity', 'Gyroscope (Raw)', axes('°/s')],
         ['orientation', 'Device orientation', [['yaw', 'Yaw (Z)', '°'], ['pitch', 'Pitch (X)', '°'], ['roll', 'Roll (Y)', '°']]],
+        ['magnetometer', 'Magnetometer (Raw)', axes('µT'), 'Data not exposed by iOS to browser apps.'],
         ['compass', 'Compass', [['heading', 'Heading', '°'], ['accuracy', 'Accuracy', '°']]],
-        ['magnetometer', 'Magnetometer', axes('µT'), 'Magnetometer data is not exposed by iOS to browser apps.'],
-        ['pressure', 'Barometer', [['value', 'Pressure', 'hPa']], 'Not exposed by iOS Safari.'],
-        ['temperature', 'Temperature', [['value', 'Device temperature', '°C']], 'No browser temperature interface.'],
-        ['ambientLight', 'Ambient light', [['value', 'Illuminance', 'lux']], 'Not exposed by iOS Safari.'],
+        ['pressure', 'Barometer', [['value', 'Pressure', 'hPa']], 'Data not exposed by iOS to browser apps.'],
+        ['temperature', 'Temperature', [['value', 'Device temperature', '°C']], 'Data not exposed by iOS to browser apps.'],
+        ['ambientLight', 'Ambient light', [['value', 'Illuminance', 'lux']], 'Data not exposed by iOS to browser apps.'],
         ['motionInterval', 'Motion interval', [['value', 'Reported interval', 'ms']]],
         ['motionRate', 'Motion event rate', [['value', 'Observed rate', 'Hz']]]
-    ];
+     ]
     const groups = definitions.map(([key, title, fields, note]) => [key, createSensorGroup(title, fields, note)]);
     const clock = createSensorGroup('System Clock', [['utc', 'UTC Time', 'UTC']]);
     container.append(...groups.map(([, group]) => group.element), clock.element);
