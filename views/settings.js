@@ -1,7 +1,7 @@
 import { installedVersion, checkUpdate, installUpdate } from '../modules/updater.js';
 export function render(container) {
     container.innerHTML = `<section style="display:grid;gap:16px;padding:12px 0">
-        <h2 style="margin:0;font-size:1.1rem">Application Updates</h2>
+        <h2 style="margin:0;font-size:1.1rem">App Version</h2>
         <div>Installed revision: <strong data-installed>Checking...</strong></div>
         <div>Available revision: <strong data-available>Not checked</strong></div>
         <button data-check style="padding:14px;border-radius:10px;background:#1c2635;color:inherit;border:1px solid #344155">Check for updates</button>
