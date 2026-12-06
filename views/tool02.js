@@ -6,8 +6,22 @@ import { loadImage, sampleIMU } from '../modules/image_acquisition.js';
 
 
 let catalogText = null;
-let catalogName = null;
 
+const CATALOG_URL = new URL(
+    '../data/hip_filtered.dat',
+    import.meta.url
+);
+
+async function loadCatalog() {
+    if (catalogText === null) {
+        const response = await fetch(CATALOG_URL);
+        if (!response.ok) {
+            throw Error(`Cannot load Hipparcos catalog (${response.status})`);
+        }
+        catalogText = await response.text();
+    }
+    return catalogText;
+}
 export function render(container) {
 
     // ========================================================================
@@ -1190,8 +1204,7 @@ export function render(container) {
                 payload.focal = exif ?? config.focal;
                 payload.source = exif ? 'JPEG EXIF' : config.profile === 'auto' ? 'Generic fallback' : config.profile;
             } else {
-                if (!catalogText) throw Error('Load hip_main.dat in Step 4 settings first.');
-                payload.catalog = catalogText;
+                payload.catalog = await loadCatalog();
                 payload.initial = stages[2].output;
             }
             if (token !== detectionToken || disposed) return;
@@ -1226,9 +1239,7 @@ export function render(container) {
             note('Automatic uses JPEG EXIF when available. Presets are nominal; zoom and cropping may alter effective focal length. Optical center is the image center; no additional distortion correction.',panel);
         } else {
             inputs=[field('magnitude','Maximum catalog magnitude',0,5,0.1),field('tolerance','Angular tolerance (degrees)',0.01,0.3,0.01),field('span','Focal search range (+/- percent)',0,50,1)];
-            const file=document.createElement('input');file.type='file';file.accept='.dat,.txt';panel.append(file);
-            note(catalogName?`Loaded: ${catalogName}`:'Select the original Hipparcos hip_main.dat catalog.',panel);
-            file.onchange=async()=>{if(!file.files[0])return;const token=operationID;const f=file.files[0];const content=await f.text();if(disposed||token!==operationID)return;catalogText=content;catalogName=f.name;detectionToken++;stopPython();const running=stages.findIndex(s=>s.status==='running');invalidate(running>=0?Math.min(3,running):3);note(`Loaded: ${catalogName}`,panel);};
+            note('Catalog: Hipparcos (magnitude <= 6.0)', panel);        
         }
         const controls=buttonGroup();
         actionButton('Save settings',()=>{if(inputs.some(([,el])=>!el.checkValidity()))return alert('Invalid settings');for(const [k,el] of inputs)next[k]=Number(el.value);if(JSON.stringify(next)!==JSON.stringify(cfg)){detectionToken++;stopPython();const running=stages.findIndex(s=>s.status==='running');invalidate(running>=0?Math.min(i,running):i);stages[i].config=next;}advancedInspector(i);},controls,{primary:true});
@@ -1252,7 +1263,7 @@ export function render(container) {
         if(s.error)text(s.error);
         if(out && i===2){angularPlot(container,out.angles,[],[],out.fov);note('Angular offsets from the optical axis. Vertical positive is up on the plot.');const panel=section('Initial calibration');for(const [k,v] of [['Source',out.source],['Equivalent focal length',`${out.focal.toFixed(2)} mm`],['Horizontal field of view',`${out.fov[0].toFixed(2)}°`],['Vertical field of view',`${out.fov[1].toFixed(2)}°`],['Projected stars',out.bearings.length]])metadataRow(k,v,panel);}
         else if(out){const initial=stages[2].output;let refined=true;const plot=document.createElement('div');container.append(plot);const controls=buttonGroup();const toggle=actionButton('Show initial calibration',()=>{refined=!refined;redraw();},controls,{wide:true});function redraw(){plot.replaceChildren();const p=refined?out.refined:initial;angularPlot(plot,p.angles,refined?out.catalog_refined:out.catalog_initial,out.matches,p.fov);toggle.textContent=refined?'Show initial calibration':'Show refined calibration';}redraw();note('Green: observed stars. Blue: catalog stars. Yellow: alignment residuals.');const panel=section('Matching results');for(const [k,v] of [['Matched stars',`${out.matches.length} / ${initial.bearings.length}`],['Initial focal length',`${initial.focal.toFixed(2)} mm`],['Refined focal length',`${out.refined.focal.toFixed(2)} mm`],['Initial angular RMS',`${out.initial_rms.toFixed(3)}°`],['Refined angular RMS',`${out.refined_rms.toFixed(3)}°`],['Catalog stars searched',out.catalog_count]])metadataRow(k,v,panel);}
-        else note(i===3&&!catalogText?'Load the Hipparcos catalog in Settings before running.':'No results yet.');
+        else note('No results yet.');
         const controls=buttonGroup();actionButton(out?'Run again':'Run',()=>runAdvanced(i),controls,{primary:true}).disabled=!ready(i)||stages.some(s=>s.status==='running');actionButton('Settings',()=>advancedConfig(i),controls,{secondary:true});
     }
 

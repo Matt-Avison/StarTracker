@@ -27,6 +27,7 @@ const FILES = [
     "./modules/calibration_bridge.py",
     "./modules/camera_metadata.js",
     "./modules/updater.js",
+    "./data/hip_filtered.dat",
     "./lib/StellarNavTools/stellar_nav/__init__.py",
     "./lib/StellarNavTools/stellar_nav/star_detection.py",
     "./lib/StellarNavTools/stellar_nav/camera_corrections.py",
