@@ -26,13 +26,19 @@
 .pipeline-section {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    margin: 20px 0;
+    gap: 8px;
+    margin: 16px 0;
+    padding: 14px;
     min-width: 0;
+    background: #1c2635;
+    border: 1px solid #344155;
+    border-radius: 12px;
 }
 
 .pipeline-section-title {
-    margin: 0 0 2px;
+    margin: 0 0 4px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #344155;
     font-size: 0.8rem;
     font-weight: 600;
     text-transform: uppercase;
@@ -97,8 +103,7 @@
     justify-content: space-between;
     align-items: baseline;
     gap: 12px;
-    padding: 10px 0;
-    border-bottom: 1px solid #344155;
+    padding: 4px 0;
     font-size: 0.85rem;
 }
 
@@ -121,4 +126,12 @@
     color: #a0aec0;
     font-size: 0.9rem;
     cursor: default;
+}
+
+/* Current pipeline step heading */
+.pipeline-step-title {
+    margin: 0 0 16px;
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: #cbd5e1;
 }

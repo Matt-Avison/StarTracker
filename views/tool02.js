@@ -7,7 +7,6 @@ export function render(container) {
 
     // ========================================================================
     // VIEW STATE AND SHARED HELPERS
-    // Track active views, pending operations, camera streams and DOM helpers.
     // ========================================================================
 
     let detectionToken = 0;
@@ -18,6 +17,7 @@ export function render(container) {
     function invalidatePendingOperations() {
         operationID++;
     }
+
     const button = (label, action, parent = container) => {
         const b = document.createElement('button');
         b.textContent = label;
@@ -30,7 +30,19 @@ export function render(container) {
         const p = document.createElement('p');
         p.textContent = value;
         parent.append(p);
-        };
+    };
+
+
+    // Display the current numbered pipeline step.
+    function stepHeader(i) {
+
+        const heading = document.createElement('h2');
+        heading.className = 'pipeline-step-title';
+        heading.textContent = `${i + 1}. ${stages[i].title}`;
+
+        container.append(heading);
+    }
+
 
     // Create a titled section for related controls or measurements.
     function section(title, parent = container) {
@@ -51,9 +63,12 @@ export function render(container) {
 
     // Create a consistently spaced group of equal-width buttons.
     function buttonGroup(parent = container) {
+
         const group = document.createElement('div');
         group.className = 'pipeline-button-group';
+
         parent.append(group);
+
         return group;
     }
 
@@ -110,9 +125,9 @@ export function render(container) {
         parent.append(row);
     }
 
+
     // ========================================================================
     // PIPELINE MENU AND STAGE ROUTING
-    // Build stage rows, dispatch actions, and expose reset and log export.
     // ========================================================================
 
     function menu() {
@@ -143,7 +158,10 @@ export function render(container) {
             );
 
             run.disabled = !ready(i) || i > 1 || s.status === 'running';
-            run.className = i === next && ready(i) ? 'pipeline-ready' : '';
+
+            run.className =
+                i === next && ready(i) ? 'pipeline-ready' : '';
+
             run.setAttribute('aria-label', `Run ${s.title}`);
 
             // Stage title and output inspector.
@@ -175,15 +193,19 @@ export function render(container) {
         // Pipeline-wide actions.
         const actions = document.createElement('div');
         actions.className = 'pipeline-actions';
+
         container.append(actions);
 
         button('Reset', () => {
+
             if (confirm('Clear all processing outputs?')) {
+
                 detectionToken++;
                 stopPython();
                 invalidate();
                 menu();
             }
+
         }, actions);
 
         button('Save Results', exportLog, actions);
@@ -193,19 +215,27 @@ export function render(container) {
     // Route to the detection inspector or show a placeholder for later stages.
     function inspector(i) {
 
+        if (i === 0)
+            return acquisition();
+
         if (i === 1)
             return detectionInspector();
 
         invalidatePendingOperations();
         page = 'detail';
+
         container.replaceChildren();
 
-        text(stages[i].title);
-        text(stages[i].error || 'No output available. This stage is not implemented yet.');
+        stepHeader(i);
+
+        text(
+            stages[i].error ||
+            'No output available. This stage is not implemented yet.'
+        );
     }
 
 
-    // Route to stage-specific settings or show configuration guidance.
+    // Route to stage-specific settings.
     function config(i) {
 
         if (i === 1)
@@ -213,14 +243,18 @@ export function render(container) {
 
         invalidatePendingOperations();
         page = 'detail';
+
         container.replaceChildren();
 
-        text(`${stages[i].title} — Configuration`);
+        stepHeader(i);
 
-        text(
+        const settings = section('Configuration');
+
+        note(
             i === 0
-                ? 'Capture or import a sky image. Night Mode availability depends on the device and browser. Assign UTC and IMU measurements independently, keeping the device orientation unchanged between measurements.'
-                : 'Configuration options will be added with this stage.'
+                ? 'Capture or import a sky image. Night Mode availability depends on the device and browser. Keep the device orientation unchanged between image acquisition and sensor measurements.'
+                : 'Configuration options will be added with this stage.',
+            settings
         );
     }
 
@@ -234,7 +268,10 @@ export function render(container) {
 
         invalidatePendingOperations();
         page = 'detail';
+
         container.replaceChildren();
+
+        stepHeader(0);
 
         const s = stages[0];
         const out = s.output;
@@ -248,7 +285,9 @@ export function render(container) {
         preview.className = 'pipeline-preview';
 
         if (out) {
+
             const img = document.createElement('img');
+
             img.src = out.url;
             img.alt = 'Captured sky image';
 
@@ -256,6 +295,7 @@ export function render(container) {
             preview.onclick = imageActions;
         }
         else {
+
             preview.classList.add('pipeline-preview-empty');
             preview.textContent = 'No image acquired';
         }
@@ -267,7 +307,6 @@ export function render(container) {
         // System camera and existing image import
         // --------------------------------------------------------------------
 
-        // Create a hidden file input for system capture or photo import.
         function picker(source, system) {
 
             const input = document.createElement('input');
@@ -289,23 +328,36 @@ export function render(container) {
                 const token = ++operationID;
 
                 try {
+
                     const result = await loadImage(input.files[0], source);
+
                     // Automatically assign metadata for system camera captures.
                     if (system) {
+
                         result.utc = new Date().toISOString();
                         result.timeSource = 'system camera return time';
+
                         try {
+
                             Object.assign(result, await sampleIMU());
-                            result.imuSource = 'system camera return measurement';
-                            result.timing = 'Measurements acquired after camera return';
+
+                            result.imuSource =
+                                'system camera return measurement';
+
+                            result.timing =
+                                'Measurements acquired after camera return';
                         }
                         catch (e) {
-                            result.imuSource = 'Automatic IMU acquisition failed';
+
+                            result.imuSource =
+                                'Automatic IMU acquisition failed';
+
                             console.warn('IMU acquisition failed:', e);
-                        } 
+                        }
                     }
 
                     if (disposed || token !== operationID) {
+
                         URL.revokeObjectURL(result.url);
                         return;
                     }
@@ -316,10 +368,13 @@ export function render(container) {
                         stopPython();
 
                     complete(0, result);
+
                     acquisition();
                 }
                 catch (e) {
+
                     if (!disposed && token === operationID) {
+
                         alert(String(e));
                         acquisition();
                     }
@@ -328,8 +383,11 @@ export function render(container) {
 
             return input;
         }
+
+
         const systemInput = picker('system camera request', true);
         const importInput = picker('imported image', false);
+
         const imageSection = section('Image acquisition');
         const imageControls = buttonGroup(imageSection);
 
@@ -346,7 +404,7 @@ export function render(container) {
         );
 
         note(
-            'Disable flash and enable Night Mode if available. The app measures the device orientation and current time when taking a picture through this tool.',
+            'Disable flash and enable Night Mode if available. The app measures the device orientation and current time upon returning from the camera.',
             imageSection
         );
 
@@ -362,12 +420,22 @@ export function render(container) {
 
             const details = section('Image metadata');
 
-            metadataRow('Resolution', `${out.width} x ${out.height}`, details);
-            metadataRow('Image source', out.source, details);
+            metadataRow(
+                'Resolution',
+                `${out.width} x ${out.height}`,
+                details
+            );
+
+            // metadataRow('Image source', out.source, details);
+
             metadataRow('UTC', out.utc, details);
-            metadataRow('Time source', out.timeSource, details);
+
+            // metadataRow('Time source', out.timeSource, details);
+
             metadataRow('IMU UTC', out.imuUTC, details);
-            metadataRow('IMU source', out.imuSource, details);
+
+            // metadataRow('IMU source', out.imuSource, details);
+
 
             // Display each sensor measurement in its own section.
             for (const [key, label] of [
@@ -412,14 +480,16 @@ export function render(container) {
             note('Assigned metadata may not match the original exposure.');
         }
 
+
         // --------------------------------------------------------------------
-        // Independent UTC and IMU metadata overrides
+        // UTC and IMU metadata overrides
         // --------------------------------------------------------------------
 
         if (out) {
 
             const metadataSection = section('Metadata Overrides');
             const metadataControls = buttonGroup(metadataSection);
+
 
             // Update metadata without rerunning image-based processing.
             function updateMetadata(values) {
@@ -432,6 +502,7 @@ export function render(container) {
                 acquisition();
             }
 
+
             // Acquire a new UTC timestamp and IMU snapshot.
             const imuButton = actionButton(
                 'Retake Measurements',
@@ -443,6 +514,7 @@ export function render(container) {
                     imuButton.textContent = 'Measuring...';
 
                     try {
+
                         const result = await sampleIMU();
 
                         if (!disposed &&
@@ -453,13 +525,17 @@ export function render(container) {
                                 ...result,
                                 utc: result.imuUTC ?? new Date().toISOString(),
                                 timeSource: 'manual current time override',
-                                imuSource: 'manual current IMU override'
+                                imuSource: 'manual current IMU override',
+                                timing: 'Measurements manually reassigned'
                             });
                         }
                     }
                     catch (e) {
+
                         if (!disposed && token === operationID) {
+
                             alert(String(e));
+
                             imuButton.disabled = false;
                             imuButton.textContent = 'Retake Measurements';
                         }
@@ -468,6 +544,7 @@ export function render(container) {
                 metadataControls,
                 { secondary: true }
             );
+
 
             // Clear metadata without removing the image.
             actionButton(
@@ -478,7 +555,8 @@ export function render(container) {
                     imuUTC: null,
                     screenAngle: null,
                     timeSource: null,
-                    imuSource: null
+                    imuSource: null,
+                    timing: null
                 }),
                 metadataControls,
                 { secondary: true }
@@ -490,18 +568,23 @@ export function render(container) {
             );
         }
     }
-    
+
+
     // ------------------------------------------------------------------------
-    // Full image viewer and replacement controls
+    // Full image viewer
     // ------------------------------------------------------------------------
 
     function imageActions() {
 
         invalidatePendingOperations();
         page = 'detail';
+
         container.replaceChildren();
 
+        stepHeader(0);
+
         const img = document.createElement('img');
+
         img.className = 'pipeline-full';
         img.src = stages[0].output.url;
         img.alt = 'Captured sky image';
@@ -519,83 +602,9 @@ export function render(container) {
     }
 
 
-    // ------------------------------------------------------------------------
-    // Live browser camera
-    // Open a video stream and handle image capture or cancellation.
-    // ------------------------------------------------------------------------
-
-    // async function camera() {
-
-    //     invalidatePendingOperations();
-    //     page = 'detail';
-    //     container.replaceChildren();
-
-    //     const token = operationID;
-
-    //     const video = document.createElement('video');
-    //     video.className = 'pipeline-full';
-    //     video.playsInline = true;
-    //     video.muted = true;
-
-    //     container.append(video);
-
-    //     // Capture a frame from the live camera stream.
-    //     const shutter = button('Capture image', async () => {
-
-    //         shutter.disabled = true;
-
-    //         try {
-    //             const result = await capture(video);
-
-    //             if (disposed || token !== operationID) {
-    //                 URL.revokeObjectURL(result.url);
-    //                 return;
-    //             }
-
-    //             detectionToken++;
-
-    //             if (stages[1].status === 'running')
-    //                 stopPython();
-
-    //             complete(0, result);
-    //             acquisition();
-    //         }
-    //         catch (e) {
-    //             if (!disposed && token === operationID) {
-    //                 fail(0, e);
-    //                 acquisition();
-    //             }
-    //         }
-    //     });
-
-    //     shutter.disabled = true;
-
-    //     button('Cancel', acquisition);
-
-    //     // Initialize the camera stream.
-    //     try {
-    //         const opened = await openCamera(video);
-
-    //         if (disposed || token !== operationID) {
-    //             opened.getTracks().forEach(t => t.invalidatePendingOperations());
-    //             return;
-    //         }
-
-    //         stream = opened;
-    //         shutter.disabled = false;
-    //     }
-    //     catch (e) {
-    //         if (!disposed && token === operationID) {
-    //             fail(0, e);
-    //             acquisition();
-    //         }
-    //     }
-    // }
-
-
     // ========================================================================
     // STEP 2 - STAR DETECTION
-    // Run the Python detector, configure parameters and inspect results.
+    // Run the detector, configure parameters and inspect results.
     // ========================================================================
 
 
@@ -619,6 +628,7 @@ export function render(container) {
         detectionInspector();
 
         try {
+
             const result = await detectStars(
                 source,
                 { ...stages[1].config },
@@ -631,6 +641,7 @@ export function render(container) {
             complete(1, result);
         }
         catch (e) {
+
             if (token === detectionToken && source === stages[0].output)
                 fail(1, e);
         }
@@ -646,31 +657,33 @@ export function render(container) {
 
     // ------------------------------------------------------------------------
     // Star detection configuration
-    // Build and validate detection parameter controls.
     // ------------------------------------------------------------------------
 
     function detectionConfig() {
 
         invalidatePendingOperations();
         page = 'detail';
+
         container.replaceChildren();
 
-        text('Star Detection — Configuration');
+        stepHeader(1);
 
         const cfg = stages[1].config;
+        const settings = section('Detection settings');
 
-        text('Method: Connected components (StellarNavTools)');
 
         // Configurable parameters and permitted ranges.
         const fields = [
-            ['threshold', 'Brightness threshold (0–255)', 0, 255],
+            ['threshold', 'Brightness threshold (0-255)', 0, 255],
             ['max_candidates', 'Maximum candidates', 1, 10000]
         ];
+
 
         // Generate input controls.
         const inputs = fields.map(([key, label, min, max]) => {
 
             const l = document.createElement('label');
+
             l.className = 'detection-field';
             l.textContent = label;
 
@@ -683,109 +696,280 @@ export function render(container) {
             input.value = cfg[key];
 
             l.append(input);
-            container.append(l);
+            settings.append(l);
 
             return [key, input];
         });
 
-        // Validate and save configuration changes.
-        button('Save settings', () => {
+        note(
+            'Brightness threshold determines how bright a pixel must be to qualify for detection. Zero represents black and 255 represents white. Lower values may detect fainter stars but also more image noise.',
+            settings
+        );
 
-            if (inputs.some(([, el]) => !el.checkValidity() || !el.value)) {
-                alert('Enter valid integer settings');
-                return;
-            }
+        note(
+            'Maximum candidates limits the number of detected features retained for star identification.',
+            settings
+        );
 
-            const next = {
-                ...cfg,
-                ...Object.fromEntries(
-                    inputs.map(([k, el]) => [k, Number(el.value)])
-                )
-            };
 
-            // Invalidate detection and downstream results if settings changed.
-            if (JSON.stringify(next) !== JSON.stringify(cfg)) {
+        // Configuration controls.
+        const controls = buttonGroup();
 
-                detectionToken++;
-                stopPython();
-                invalidate(1);
+        actionButton(
+            'Save settings',
+            () => {
 
-                stages[1].config = next;
-            }
+                if (inputs.some(([, el]) => !el.checkValidity() || !el.value)) {
 
-            menu();
-        });
+                    alert('Enter valid integer settings');
+                    return;
+                }
+
+                const next = {
+                    ...cfg,
+                    ...Object.fromEntries(
+                        inputs.map(([k, el]) => [k, Number(el.value)])
+                    )
+                };
+
+                // Invalidate detection and downstream results if settings changed.
+                if (JSON.stringify(next) !== JSON.stringify(cfg)) {
+
+                    detectionToken++;
+
+                    stopPython();
+                    invalidate(1);
+
+                    stages[1].config = next;
+                }
+
+                detectionInspector();
+            },
+            controls,
+            { primary: true }
+        );
+
+        actionButton(
+            'Cancel',
+            detectionInspector,
+            controls,
+            { secondary: true }
+        );
     }
 
 
     // ------------------------------------------------------------------------
     // Star detection output inspector
-    // Display processing status, image preview and detection metrics.
     // ------------------------------------------------------------------------
 
     function detectionInspector() {
 
         invalidatePendingOperations();
         page = 'detection';
+
         container.replaceChildren();
+
+        stepHeader(1);
 
         const s = stages[1];
         const out = s.output;
+        const cfg = s.config;
 
-        text('Star Detection');
 
-        // Processing is currently underway.
+        // --------------------------------------------------------------------
+        // Processing status
+        // --------------------------------------------------------------------
+
         if (s.status === 'running') {
 
-            text('Initializing Python / detecting stars…');
+            text('Detecting stars...');
 
-            button('Cancel', () => {
-                detectionToken++;
-                stopPython();
-                invalidate(1);
-                detectionInspector();
-            });
+            note(
+                'The first detection may take longer while the processing environment initializes.'
+            );
+
+            const controls = buttonGroup();
+
+            actionButton(
+                'Cancel',
+                () => {
+
+                    detectionToken++;
+
+                    stopPython();
+                    invalidate(1);
+
+                    detectionInspector();
+                },
+                controls,
+                { wide: true, secondary: true }
+            );
 
             return;
         }
 
-        // Display any processing errors.
         if (s.error)
             text(s.error);
 
-        // No completed detection results.
-        if (!out) {
 
-            text('No detection output yet.');
+        // --------------------------------------------------------------------
+        // Image preview
+        // --------------------------------------------------------------------
 
-            button('Run detection', runDetection).disabled = !ready(1);
+        if (out) {
 
-            return;
+            const preview = button(
+                '',
+                () => fullDetection(out)
+            );
+
+            preview.className = 'pipeline-preview';
+
+            drawOverlay(preview, out, false);
+
+            note('Tap image to inspect detected and selected stars.');
+        }
+        else {
+
+            const preview = document.createElement('div');
+
+            preview.className =
+                'pipeline-preview pipeline-preview-empty';
+
+            preview.textContent = 'No detection results';
+
+            container.append(preview);
         }
 
-        // Image preview with selected star candidates.
-        const preview = button('', () => fullDetection(out));
 
-        preview.className = 'pipeline-preview';
+        // --------------------------------------------------------------------
+        // Detection settings
+        // --------------------------------------------------------------------
 
-        drawOverlay(preview, out, false);
+        const settings = section('Detection settings');
 
-        text('Tap image to inspect selected candidates');
+        metadataRow(
+            'Brightness threshold',
+            `${cfg.threshold} / 255`,
+            settings
+        );
 
-        // Display quantitative detection results.
-        for (const [label, value] of [
-            ['Detected features', out.detected_count],
-            ['Selected candidates', out.selected_count],
-            ['Image', `${out.width} × ${out.height}`],
-            ['Background median (0–255)', out.background_median?.toFixed(2)],
-            ['Background standard deviation', out.background_std?.toFixed(2)],
-            ['Mean local contrast score', out.mean_candidate_score?.toFixed(2)],
-            ['Python processing time (ms)', out.processing_ms.toFixed(1)]
-        ]) {
-            text(`${label}: ${value ?? 'N/A'}`);
+        metadataRow(
+            'Maximum candidates',
+            cfg.max_candidates,
+            settings
+        );
+
+        note(
+            'Lower brightness thresholds allow fainter stars to be detected but may also introduce unwanted features.',
+            settings
+        );
+
+
+        // --------------------------------------------------------------------
+        // Detection results
+        // --------------------------------------------------------------------
+
+        if (out) {
+
+            const results = section('Detection results');
+
+            metadataRow(
+                'Detected stars (features)',
+                out.detected_count,
+                results
+            );
+
+            metadataRow(
+                'Selected stars (candidates)',
+                out.selected_count,
+                results
+            );
+
+            metadataRow(
+                'Image resolution',
+                `${out.width} x ${out.height}`,
+                results
+            );
+
+            metadataRow(
+                'Processing time',
+                Number.isFinite(out.processing_ms)
+                    ? `${out.processing_ms.toFixed(1)} ms`
+                    : null,
+                results
+            );
+
+            note(
+                'Detected features are potential stars, but may include artificial lights, reflections or image noise. Selected candidates are the highest-ranked features retained for star identification.',
+                results
+            );
+
+
+            // ----------------------------------------------------------------
+            // Image quality
+            // ----------------------------------------------------------------
+
+            const quality = section('Image quality');
+
+            metadataRow(
+                'Median background brightness',
+                Number.isFinite(out.background_median)
+                    ? `${out.background_median.toFixed(2)} / 255`
+                    : null,
+                quality
+            );
+
+            metadataRow(
+                'Background brightness variation',
+                out.background_std?.toFixed(2),
+                quality
+            );
+
+            metadataRow(
+                'Mean candidate contrast score',
+                out.mean_candidate_score?.toFixed(2),
+                quality
+            );
+
+            note(
+                'Median background brightness describes the typical brightness of the image background, from 0 (black) to 255 (white).',
+                quality
+            );
+
+            note(
+                'Background brightness variation describes how much the background brightness varies. Lower values indicate a more uniform background.',
+                quality
+            );
+
+            note(
+                'The mean candidate contrast score describes how strongly the selected features stand out from their surroundings according to the detection algorithm.',
+                quality
+            );
         }
 
-        button('Run again', runDetection);
+
+        // --------------------------------------------------------------------
+        // Detection controls
+        // --------------------------------------------------------------------
+
+        const controls = buttonGroup();
+
+        const runButton = actionButton(
+            out ? 'Run again' : 'Run detection',
+            runDetection,
+            controls,
+            { primary: true }
+        );
+
+        runButton.disabled = !ready(1);
+
+        actionButton(
+            'Settings',
+            detectionConfig,
+            controls,
+            { secondary: true }
+        );
     }
 
 
@@ -803,10 +987,12 @@ export function render(container) {
         parent.append(frame);
 
         const img = document.createElement('img');
+
         img.src = stages[0].output.url;
         img.alt = 'Sky photograph';
 
         frame.append(img);
+
 
         // Create an SVG overlay matching the original image dimensions.
         const svg = document.createElementNS(
@@ -814,7 +1000,10 @@ export function render(container) {
             'svg'
         );
 
-        svg.setAttribute('viewBox', `0 0 ${out.width} ${out.height}`);
+        svg.setAttribute(
+            'viewBox',
+            `0 0 ${out.width} ${out.height}`
+        );
 
         frame.append(svg);
 
@@ -822,6 +1011,7 @@ export function render(container) {
             4,
             Math.min(out.width, out.height) / 100
         );
+
 
         // Draw one feature circle and optional candidate number.
         function marker(x, y, color, r, label) {
@@ -839,10 +1029,12 @@ export function render(container) {
                 stroke: color,
                 'stroke-width': radius / 6
             })) {
+
                 c.setAttribute(k, v);
             }
 
             svg.append(c);
+
 
             // Label selected candidates.
             if (label) {
@@ -863,14 +1055,18 @@ export function render(container) {
             }
         }
 
+
         // Draw all detected features in yellow when enabled.
         if (all) {
+
             for (const [x, y] of out.stars)
                 marker(x, y, '#fbbf24', radius / 2);
         }
 
+
         // Draw selected candidates in green with candidate numbers.
         out.candidates.forEach(([x, y], i) => {
+
             marker(x, y, '#6ee7a0', radius, i + 1);
         });
     }
@@ -878,26 +1074,27 @@ export function render(container) {
 
     // ------------------------------------------------------------------------
     // Full-resolution detection viewer
-    // Provide zoom and feature visibility controls.
     // ------------------------------------------------------------------------
 
     function fullDetection(out) {
 
+        invalidatePendingOperations();
         page = 'detail';
+
         container.replaceChildren();
+
+        stepHeader(1);
 
         let all = false;
         let zoom = 1;
 
-        const controls = document.createElement('div');
-        controls.className = 'pipeline-actions';
-
-        container.append(controls);
+        const controls = buttonGroup();
 
         const viewport = document.createElement('div');
         viewport.className = 'detection-viewport';
 
         container.append(viewport);
+
 
         // Rebuild the overlay at the current zoom level.
         function redraw() {
@@ -909,25 +1106,62 @@ export function render(container) {
             viewport.firstElementChild.style.width = `${zoom * 100}%`;
         }
 
+
         // Toggle visibility of all detected features.
-        button('Toggle all features', () => {
-            all = !all;
-            redraw();
-        }, controls);
+        const toggleButton = actionButton(
+            'Show all features',
+            () => {
+
+                all = !all;
+
+                toggleButton.textContent =
+                    all ? 'Show candidates only' : 'Show all features';
+
+                redraw();
+            },
+            controls,
+            { wide: true, secondary: true }
+        );
+
 
         // Zoom in.
-        button('+', () => {
-            zoom = Math.min(4, zoom * 1.5);
-            redraw();
-        }, controls);
+        actionButton(
+            'Zoom +',
+            () => {
+
+                zoom = Math.min(4, zoom * 1.5);
+
+                redraw();
+            },
+            controls
+        );
+
 
         // Zoom out.
-        button('−', () => {
-            zoom = Math.max(1, zoom / 1.5);
-            redraw();
-        }, controls);
+        actionButton(
+            'Zoom -',
+            () => {
 
-        button('Back', detectionInspector, controls);
+                zoom = Math.max(1, zoom / 1.5);
+
+                redraw();
+            },
+            controls
+        );
+
+
+        note(
+            'Green circles indicate selected candidates. Yellow circles indicate all detected features.'
+        );
+
+        const backControls = buttonGroup();
+
+        actionButton(
+            'Back to detection results',
+            detectionInspector,
+            backControls,
+            { wide: true }
+        );
 
         redraw();
     }
@@ -967,21 +1201,24 @@ export function render(container) {
 
     // ========================================================================
     // VIEW NAVIGATION AND CLEANUP
-    // Handle back navigation and release resources when leaving Tool 02.
     // ========================================================================
 
     function back(event) {
 
         if (page !== 'menu') {
+
             event.preventDefault();
+
             menu();
         }
     }
 
     container.addEventListener('tool-back', back);
 
+
     // Initialize the pipeline menu.
     menu();
+
 
     // Cleanup callback executed when leaving this tool.
     return () => {
