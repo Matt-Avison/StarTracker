@@ -2,11 +2,11 @@ export const titles = ['Image Acquisition', 'Star Detection', 'Camera Calibratio
 export const stages = titles.map(title => ({ title, status: 'pending', output: null, error: null, config: {} }));
 stages[1].config = {method:'connected_components', threshold:200, max_candidates:20};
 stages[2].config = {profile:"auto", focal:26};
-stages[3].config = {magnitude:5, tolerance:0.15, span:20};
+stages[3].config = {magnitude:5, tolerance:0.15, sweep:false, sweepSpan:20, sweepCount:9, refine:true, refineSpan:20};
 export function invalidate(index = 0) {
     for (const stage of stages.slice(index)) {
         if (stage.output?.url) URL.revokeObjectURL(stage.output.url);
-        Object.assign(stage, { status: 'pending', output: null, error: null });
+        Object.assign(stage, { status: 'pending', output: null, error: null, diagnostics: null });
     }
 }
 export function ready(index) { return index === 0 || stages.slice(0, index).every(s => s.status === 'complete'); }

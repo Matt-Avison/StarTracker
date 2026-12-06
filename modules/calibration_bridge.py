@@ -18,7 +18,9 @@ def projection(points, width, height, focal):
         fov=np.degrees(2*np.arctan(np.array([width,height])/(2*f))).tolist())
 
 
-def process_stage(payload):
+def process_stage(payload, progress=None):
+    def report(**event):
+        if progress is not None: progress(json.dumps(event, allow_nan=False))
     p = json.loads(payload)
     d = p['detection']; points = np.asarray(d['candidates']).reshape(-1,2)
     w,h = d['width'],d['height']
@@ -32,26 +34,50 @@ def process_stage(payload):
     catalog = filter_catalog(parse_hipparcos('/hip_main.dat'), cfg['magnitude'])
     cat = catalog_to_bearings(catalog)
     if len(cat)<5 or len(points)<5: raise ValueError('At least five stars required')
+    report(message="Generating catalog pairs", catalog_count=len(cat), candidates=len(points))
     pairs = generate_star_pairs(cat)
     # Bounded seed search; verification uses all selected stars.
     seed = points[:min(8,len(points))]
-    tol = cfg['tolerance']; span = cfg['span']/100
-    lo,hi = f0*(1-span),f0*(1+span)
+    tol = cfg['tolerance']
+    sweep = cfg.get('sweep', False)
+    refine = cfg.get('refine', True)
+    sweep_span = cfg.get('sweepSpan', 20)/100
+    refine_span = cfg.get('refineSpan', 20)/100
+    count = int(cfg.get('sweepCount', 9))
+    if not 3 <= count <= 51 or count % 2 == 0:
+        raise ValueError('Sweep count must be odd and between 3 and 51')
+    if not 0 <= sweep_span <= .5 or not 0 <= refine_span <= .5:
+        raise ValueError('Invalid focal range')
+    lo,hi = f0*(1-refine_span),f0*(1+refine_span)
     solutions = {}
     def bearings(f, pts=points): return np.asarray(projection(pts,w,h,f)['bearings'])
-    for f in np.unique(np.r_[np.linspace(lo,hi,9),f0]):
+    grid = np.linspace(f0*(1-sweep_span), f0*(1+sweep_span), count) if sweep and sweep_span > 0 else np.array([f0])
+    grid[len(grid)//2] = f0
+    for step, f in enumerate(grid, 1):
+        info = dict(step=step, total=len(grid), focal=float(f), catalog_count=len(cat), candidates=len(points), seed_count=len(seed))
+        def update(message, **extra):
+            info.update(extra)
+            report(message=message, **info)
+        update("Matching angular pairs")
         b = bearings(f,seed)
         matches = match_star_pairs(generate_star_pairs(b),pairs,tol)
-        votes = vote_star_correspondences(match_star_triangles(matches,len(seed)))
+        update("Matching triangles", pair_matches=sum(map(len,matches.values())))
+        triangles = match_star_triangles(matches,len(seed))
+        update("Voting on correspondences", triangle_matches=sum(map(len,triangles.values())))
+        votes = vote_star_correspondences(triangles)
         m = select_correspondences(votes,min_ratio=2,min_votes=3)
-        if len(m)<4 or len(set(m[:,1]))!=len(m): continue
+        update("Checking seed support", seed_matches=len(m), vote_peaks={str(k): v.most_common(2) for k,v in votes.items()})
+        if len(m)<4 or len(set(m[:,1]))!=len(m):
+            update("Rejected: insufficient or duplicate seed matches", finished=True)
+            continue
+        update("Refining and verifying geometry")
         def fit(focal, m):
             obs = bearings(focal)[m[:,0]]; target = cat[m[:,1]]
             r = estimate_rotation(obs,target)
             err = calculate_residuals(r,obs,target)
             return float(np.mean(err**2)),r
-        opt = minimize_scalar(lambda x:fit(x,m)[0],bounds=(lo,hi),method='bounded') if hi>lo else None
-        f1 = float(opt.x) if opt is not None else f0
+        opt = minimize_scalar(lambda x:fit(x,m)[0],bounds=(lo,hi),method='bounded') if refine and hi>lo else None
+        f1 = min([float(f), f0, float(opt.x)], key=lambda x:fit(x,m)[0]) if opt is not None else float(f)
         _,r = fit(f1,m)
         dots = (bearings(f1) @ r.T) @ cat.T
         ids = np.argmax(dots,axis=1)
@@ -61,16 +87,25 @@ def process_stage(payload):
         for i in np.argsort(errors):
             if errors[i]<=tol and int(ids[i]) not in chosen: chosen[int(ids[i])]=int(i)
         m = np.array(sorted((i,j) for j,i in chosen.items()),dtype=int).reshape(-1,2)
-        if len(m)<5: continue
-        if np.linalg.svd(points[m[:,0]]-points[m[:,0]].mean(axis=0),compute_uv=False)[1] < min(w,h)*0.025: continue
-        opt = minimize_scalar(lambda x:fit(x,m)[0],bounds=(lo,hi),method='bounded') if hi>lo else None
-        f1 = float(opt.x) if opt is not None else f0
+        update("Checking verified matches", verified_matches=len(m))
+        if len(m)<5:
+            update("Rejected: fewer than five verified stars", finished=True)
+            continue
+        if np.linalg.svd(points[m[:,0]]-points[m[:,0]].mean(axis=0),compute_uv=False)[1] < min(w,h)*0.025:
+            update("Rejected: insufficient spatial spread", finished=True)
+            continue
+        opt = minimize_scalar(lambda x:fit(x,m)[0],bounds=(lo,hi),method='bounded') if refine and hi>lo else None
+        f1 = min([float(f), f0, float(opt.x)], key=lambda x:fit(x,m)[0]) if opt is not None else float(f)
         mse,r = fit(f1,m); before,r0 = fit(f0,m)
-        if mse>before: f1,mse,r=f0,before,r0
+        if refine and mse>before: f1,mse,r=f0,before,r0
         obs = bearings(f1)[m[:,0]]; err = calculate_residuals(r,obs,cat[m[:,1]])
-        if np.max(err)>tol: continue
+        update("Checking residuals", rms=float(np.sqrt(mse)), max_residual=float(np.max(err)))
+        if np.max(err)>tol:
+            update("Rejected: excessive residual", finished=True)
+            continue
         key=tuple(map(tuple,m.tolist()))
         solutions[key]=(len(m),mse,f1,r,m,before,r0)
+        update("Accepted hypothesis", finished=True)
     if not solutions: raise ValueError('No sufficiently supported match. Try a better focal estimate or tolerance.')
     ranked=sorted(solutions.values(),key=lambda s:(-s[0],s[1]))
     n,mse,f,r,m,before,r0=ranked[0]
@@ -78,4 +113,4 @@ def process_stage(payload):
     def angles(v): return np.degrees(np.arctan2(v[:,:2],v[:,2:3])).tolist()
     return json.dumps(dict(refined=projection(points,w,h,f), initial_rms=float(np.sqrt(before)), refined_rms=float(np.sqrt(mse)),
         matches=[dict(index=int(i),hip=int(catalog[j]['hip']),catalog_vector=cat[j].tolist()) for i,j in m],
-        catalog_initial=angles(cat[m[:,1]]@r0),catalog_refined=angles(cat[m[:,1]]@r), catalog_count=len(cat)),allow_nan=False)
+        catalog_initial=angles(cat[m[:,1]]@r0),catalog_refined=angles(cat[m[:,1]]@r), catalog_count=len(cat), sweep_enabled=sweep, refinement_enabled=refine),allow_nan=False)

@@ -1195,6 +1195,8 @@ export function render(container) {
         const token = ++detectionToken;
         invalidate(i);
         stages[i].status = 'running';
+        const diagnostics = [];
+        stages[i].diagnostics = diagnostics;
         advancedInspector(i);
         try {
             const config = {...stages[i].config};
@@ -1208,11 +1210,19 @@ export function render(container) {
                 payload.initial = stages[2].output;
             }
             if (token !== detectionToken || disposed) return;
-            const result = await processStage(payload);
+            const result = await processStage(payload, event => {
+                if (token !== detectionToken || disposed) return;
+                diagnostics.push(event);
+                if (page === `advanced${i}`) renderMatchingProgress();
+            });
             if (token !== detectionToken || disposed) return;
             complete(i,result);
+            stages[i].diagnostics = diagnostics;
         } catch(e) {
-            if (token === detectionToken && !disposed) fail(i,e);
+            if (token === detectionToken && !disposed) {
+                fail(i,e);
+                stages[i].diagnostics = diagnostics;
+            }
         }
         if (!disposed && token === detectionToken) {
             if (page === `advanced${i}`) advancedInspector(i);
@@ -1238,11 +1248,31 @@ export function render(container) {
             select.onchange=()=>{next.profile=select.value;inputs[0][1].value=profiles.find(p=>p[0]===select.value)[2];};
             note('Automatic uses JPEG EXIF when available. Presets are nominal; zoom and cropping may alter effective focal length. Optical center is the image center; no additional distortion correction.',panel);
         } else {
-            inputs=[field('magnitude','Maximum catalog magnitude',0,5,0.1),field('tolerance','Angular tolerance (degrees)',0.01,0.3,0.01),field('span','Focal search range (+/- percent)',0,50,1)];
+            inputs=[field('magnitude','Maximum catalog magnitude',0,6,0.1),field('tolerance','Angular tolerance (degrees)',0.01,0.3,0.01)];
+            function toggle(key, label) {
+                const row = document.createElement('label');
+                row.className = 'detection-field';
+                row.textContent = label;
+                const input = document.createElement('input');
+                input.type = 'checkbox'; input.checked = Boolean(cfg[key]);
+                row.append(input); panel.append(row);
+                input.onchange = () => { next[key] = input.checked; refresh(); };
+                return input;
+            }
+            const sweep = toggle('sweep', 'Enable focal length sweep');
+            const sweepFields = [field('sweepSpan','Sweep range (+/- percent)',0,50,1), field('sweepCount','Focal hypotheses (odd number)',3,51,2)];
+            const refine = toggle('refine', 'Enable focal length refinement');
+            const refineFields = [field('refineSpan','Refinement range (+/- percent)',0,50,1)];
+            function refresh() {
+                for (const [,el] of sweepFields) el.disabled = !sweep.checked;
+                for (const [,el] of refineFields) el.disabled = !refine.checked;
+            }
+            inputs.push(...sweepFields,...refineFields);
+            refresh();
             note('Catalog: Hipparcos (magnitude <= 6.0)', panel);        
         }
         const controls=buttonGroup();
-        actionButton('Save settings',()=>{if(inputs.some(([,el])=>!el.checkValidity()))return alert('Invalid settings');for(const [k,el] of inputs)next[k]=Number(el.value);if(JSON.stringify(next)!==JSON.stringify(cfg)){detectionToken++;stopPython();const running=stages.findIndex(s=>s.status==='running');invalidate(running>=0?Math.min(i,running):i);stages[i].config=next;}advancedInspector(i);},controls,{primary:true});
+        actionButton('Save settings',()=>{if(inputs.some(([,el])=>!el.checkValidity()))return alert('Invalid settings');for(const [k,el] of inputs)if(!el.disabled)next[k]=Number(el.value);if(JSON.stringify(next)!==JSON.stringify(cfg)){detectionToken++;stopPython();const running=stages.findIndex(s=>s.status==='running');invalidate(running>=0?Math.min(i,running):i);stages[i].config=next;}advancedInspector(i);},controls,{primary:true});
         actionButton('Cancel',()=>advancedInspector(i),controls,{secondary:true});
     }
     function angularPlot(parent, observed, catalog=[], matches=[], fov=[60,60]) {
@@ -1256,14 +1286,41 @@ export function render(container) {
         catalog.forEach((p,j)=>{const [x,y]=xy(p),[ox,oy]=xy(observed[matches[j].index]);el('line',{x1:x,y1:y,x2:ox,y2:oy,stroke:'#fbbf24'});el('circle',{cx:x,cy:y,r:6,fill:'none',stroke:'#60a5fa'});el('text',{x:x+7,y:y+9,fill:'#60a5fa','font-size':9},`HIP ${matches[j].hip}`);});
         el('text',{x:170,y:294,fill:'#a0aec0','font-size':11,'text-anchor':'middle'},'Horizontal bearing (degrees)');
     }
+    function renderMatchingProgress() {
+        const panel = container.querySelector('[data-matching-progress]');
+        if (!panel) return;
+        const events = stages[3].diagnostics ?? [];
+        const e = events[events.length - 1];
+        panel.replaceChildren();
+        text(e?.message ?? 'Loading catalog and Python runtime...', panel);
+        if (!e?.total) return;
+        const bar = document.createElement('progress');
+        bar.max = e.total;
+        bar.value = e.step - (e.finished ? 0 : 1);
+        bar.style.width = '100%';
+        panel.append(bar);
+        metadataRow('Focal hypothesis', `${e.step} / ${e.total}`, panel);
+        metadataRow('Focal length', `${e.focal.toFixed(2)} mm`, panel);
+        metadataRow('Catalog stars', e.catalog_count, panel);
+    }
+
     function advancedInspector(i) {
         invalidatePendingOperations();page=`advanced${i}`;container.replaceChildren();stepHeader(i);
         const s=stages[i],out=s.output;
-        if(s.status==='running'){text('Processing...');const controls=buttonGroup();actionButton('Cancel',()=>{detectionToken++;stopPython();invalidate(i);advancedInspector(i);},controls,{wide:true});return;}
+        if(s.status==='running'){if(i===3){const panel=section('Search progress');panel.dataset.matchingProgress='';renderMatchingProgress();}else text('Processing...');const controls=buttonGroup();actionButton('Cancel',()=>{detectionToken++;stopPython();invalidate(i);advancedInspector(i);},controls,{wide:true});return;}
         if(s.error)text(s.error);
         if(out && i===2){angularPlot(container,out.angles,[],[],out.fov);note('Angular offsets from the optical axis. Vertical positive is up on the plot.');const panel=section('Initial calibration');for(const [k,v] of [['Source',out.source],['Equivalent focal length',`${out.focal.toFixed(2)} mm`],['Horizontal field of view',`${out.fov[0].toFixed(2)}°`],['Vertical field of view',`${out.fov[1].toFixed(2)}°`],['Projected stars',out.bearings.length]])metadataRow(k,v,panel);}
         else if(out){const initial=stages[2].output;let refined=true;const plot=document.createElement('div');container.append(plot);const controls=buttonGroup();const toggle=actionButton('Show initial calibration',()=>{refined=!refined;redraw();},controls,{wide:true});function redraw(){plot.replaceChildren();const p=refined?out.refined:initial;angularPlot(plot,p.angles,refined?out.catalog_refined:out.catalog_initial,out.matches,p.fov);toggle.textContent=refined?'Show initial calibration':'Show refined calibration';}redraw();note('Green: observed stars. Blue: catalog stars. Yellow: alignment residuals.');const panel=section('Matching results');for(const [k,v] of [['Matched stars',`${out.matches.length} / ${initial.bearings.length}`],['Initial focal length',`${initial.focal.toFixed(2)} mm`],['Refined focal length',`${out.refined.focal.toFixed(2)} mm`],['Initial angular RMS',`${out.initial_rms.toFixed(3)}°`],['Refined angular RMS',`${out.refined_rms.toFixed(3)}°`],['Catalog stars searched',out.catalog_count]])metadataRow(k,v,panel);}
         else note('No results yet.');
+        if (i === 3 && s.diagnostics?.length) {
+            const panel = section('Search diagnostics');
+            for (const e of s.diagnostics.filter(e => e.finished)) {
+                text(`${e.focal.toFixed(2)} mm: ${e.message}`, panel);
+                metadataRow('Compatible pairs / triangles', `${e.pair_matches ?? '-'} / ${e.triangle_matches ?? '-'}`, panel);
+                metadataRow('Seed / verified matches', `${e.seed_matches ?? '-'} / ${e.verified_matches ?? '-'}`, panel);
+            }
+            note('Full diagnostics, including vote counts, are included in the exported pipeline log.', panel);
+        }
         const controls=buttonGroup();actionButton(out?'Run again':'Run',()=>runAdvanced(i),controls,{primary:true}).disabled=!ready(i)||stages.some(s=>s.status==='running');actionButton('Settings',()=>advancedConfig(i),controls,{secondary:true});
     }
 
