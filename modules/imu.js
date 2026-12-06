@@ -14,7 +14,11 @@ const schema = {
     motionInterval: ['ms', ['value']],
     motionRate: ['Hz', ['value']]
 };
-const unsupported = new Set(['magnetometer', 'pressure', 'temperature', 'ambientLight']);
+const optionalSensors = { magnetometer: 'Magnetometer', ambientLight: 'AmbientLightSensor' };
+const unsupported = new Set(['pressure', 'temperature']);
+const sensors = new Map();
+let appleHeading = false;
+let absoluteHeading = false;
 const motionKeys = ['acceleration', 'gravityAcceleration', 'angularVelocity', 'motionInterval', 'motionRate'];
 const orientationKeys = ['orientation', 'compass'];
 const state = {};
@@ -30,6 +34,9 @@ function reset(keys, status) {
 }
 reset(Object.keys(schema), 'pending');
 reset(unsupported, 'unavailable');
+for (const [key, api] of Object.entries(optionalSensors)) {
+    if (typeof window[api] !== 'function') reset([key], 'unavailable');
+}
 function store(key, values, timestamp) {
     const [unit, fields] = schema[key];
     const data = Object.fromEntries(fields.map(f => [f, Number.isFinite(values?.[f]) ? values[f] : null]));
@@ -53,7 +60,51 @@ function motion(event) {
 function orientation(event) {
     const timestamp = Date.now();
     store('orientation', event, timestamp);
-    store('compass', { heading: event.webkitCompassHeading, accuracy: event.webkitCompassAccuracy >= 0 ? event.webkitCompassAccuracy : null }, timestamp);
+    if (Number.isFinite(event.webkitCompassHeading) && event.webkitCompassHeading >= 0) {
+        appleHeading = true;
+        store('compass', { heading: event.webkitCompassHeading % 360,
+            accuracy: event.webkitCompassAccuracy >= 0 ? event.webkitCompassAccuracy : null }, timestamp);
+    } else if (!appleHeading && event.absolute === true) {
+        absoluteOrientation(event);
+    } else if (!appleHeading && !absoluteHeading) {
+        reset(['compass'], 'unavailable');
+    }
+}
+function absoluteOrientation(event) {
+    if (appleHeading || !Number.isFinite(event.alpha)) return;
+    absoluteHeading = true;
+    // Absolute alpha is Earth-referenced; heading is clockwise from north.
+    store('compass', { heading: ((360 - event.alpha) % 360 + 360) % 360,
+        accuracy: null }, Date.now());
+}
+function startOptional(key, api) {
+    if (!window.isSecureContext || typeof window[api] !== 'function') {
+        reset([key], 'unavailable');
+        return false;
+    }
+    let sensor;
+    try {
+        sensor = new window[api]();
+        sensors.set(key, sensor);
+        reset([key], 'pending');
+        sensor.addEventListener('reading', () => {
+            if (sensors.get(key) !== sensor) return;
+            store(key, key === 'magnetometer' ? sensor : { value: sensor.illuminance }, Date.now());
+        });
+        sensor.addEventListener('error', event => {
+            if (sensors.get(key) !== sensor) return;
+            sensors.delete(key);
+            try { sensor.stop(); } catch {}
+            reset([key], event.error?.name === 'NotAllowedError' ? 'denied' : 'unavailable');
+        });
+        sensor.start();
+        return true;
+    } catch (error) {
+        sensors.delete(key);
+        try { sensor?.stop(); } catch {}
+        reset([key], error.name === 'NotAllowedError' || error.name === 'SecurityError' ? 'denied' : 'unavailable');
+        return false;
+    }
 }
 async function permission(api) {
     if (!api || !window.isSecureContext) return 'unavailable';
@@ -69,8 +120,12 @@ export function start() {
         reset(motionKeys, m);
         reset(orientationKeys, o);
         if (m === 'pending') window.addEventListener('devicemotion', motion);
-        if (o === 'pending') window.addEventListener('deviceorientation', orientation);
-        running = m === 'pending' || o === 'pending';
+        if (o === 'pending') {
+            window.addEventListener('deviceorientation', orientation);
+            window.addEventListener('deviceorientationabsolute', absoluteOrientation);
+        }
+        const optionalStarted = Object.entries(optionalSensors).map(([key, api]) => startOptional(key, api));
+        running = m === 'pending' || o === 'pending' || optionalStarted.some(Boolean);
     }).finally(() => { starting = null; });
     return starting;
 }
@@ -78,6 +133,15 @@ export function stop() {
     if (starting) return starting.then(stop);
     window.removeEventListener('devicemotion', motion);
     window.removeEventListener('deviceorientation', orientation);
+    window.removeEventListener('deviceorientationabsolute', absoluteOrientation);
+    for (const [key, sensor] of sensors) {
+        sensors.delete(key);
+        try { sensor.stop(); } catch {}
+    }
+    for (const [key, api] of Object.entries(optionalSensors)) {
+        reset([key], typeof window[api] === 'function' ? 'pending' : 'unavailable');
+    }
+    appleHeading = absoluteHeading = false;
     running = false;
     previous = rate = null;
     reset([...motionKeys, ...orientationKeys], 'pending');

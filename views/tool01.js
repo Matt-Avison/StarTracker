@@ -4,22 +4,22 @@ import * as imu from '../modules/imu.js';
 export function render(container) {
     container.replaceChildren();
     const intro = document.createElement('p');
-    intro.textContent = 'Live sensor data from iOS devices. N/A indicates an unavailable measurement.';
+    intro.textContent = 'Live display for device sensor data. Data availability depends on the device - "N/A" indicates an unavailable measurement.';
     const enable = document.createElement('button');
     enable.textContent = 'Enable sensors';
     const status = document.createElement('p');
     container.append(intro, enable, status);
     const axes = unit => ['x', 'y', 'z'].map(axis => [axis, axis.toUpperCase(), unit]);
     const definitions = [
-        ['gravityAcceleration', 'Acceleration', axes('m/s²')],
+        ['gravityAcceleration', 'Acceleration (Including Gravity)', axes('m/s²')],
         ['acceleration', 'Acceleration (Excluding Gravity)', axes('m/s²')],
         ['angularVelocity', 'Gyroscope (Rotation Rate)', axes('°/s')],
         ['orientation', 'Device orientation', [['alpha', 'Yaw (Z)', '°'], ['beta', 'Pitch (X)', '°'], ['gamma', 'Roll (Y)', '°']]],
         ['compass', 'Compass', [['heading', 'Heading', '°'], ['accuracy', 'Accuracy', '°']]],
-        ['magnetometer', 'Magnetometer', axes('µT'), 'Data not exposed by iOS to browser apps.'],
-        ['pressure', 'Barometer', [['value', 'Pressure', 'hPa']], 'Data not exposed by iOS to browser apps.'],
-        ['temperature', 'Temperature', [['value', 'Temperature', '°C']], 'Data not exposed by iOS to browser apps.'],
-        ['ambientLight', 'Ambient light', [['value', 'Illuminance', 'lux']], 'Data not exposed by iOS to browser apps.']
+        ['magnetometer', 'Magnetometer', axes('µT')],
+        ['pressure', 'Barometer', [['value', 'Pressure', 'hPa']]],
+        ['temperature', 'Temperature', [['value', 'Temperature', '°C']]],
+        ['ambientLight', 'Ambient Light', [['value', 'Illuminance', 'lux']]]
         //['motionRate', 'Motion event rate', [['value', 'Observed rate', 'Hz']]]
     ];
     const groups = definitions.map(([key, title, fields, note]) => [key, createSensorGroup(title, fields, note)]);
@@ -28,9 +28,12 @@ export function render(container) {
     let disposed = false;
     enable.onclick = async () => {
         enable.disabled = true;
-        if (imu.getStatus().running) await imu.stop();
-        else await imu.start();
-        if (!disposed) enable.disabled = false;
+        try {
+            if (imu.getStatus().running) await imu.stop();
+            else await imu.start();
+        } finally {
+            if (!disposed) enable.disabled = false;
+        }
     };
     function refresh() {
         const snapshot = imu.getSnapshot();
