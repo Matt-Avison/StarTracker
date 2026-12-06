@@ -4,24 +4,23 @@ import * as imu from '../modules/imu.js';
 export function render(container) {
     container.replaceChildren();
     const intro = document.createElement('p');
-    intro.textContent = 'Live device telemetry. N/A indicates an unavailable measurement.';
+    intro.textContent = 'Live sensor data from iOS devices. N/A indicates an unavailable measurement.';
     const enable = document.createElement('button');
     enable.textContent = 'Enable sensors';
     const status = document.createElement('p');
     container.append(intro, enable, status);
     const axes = unit => ['x', 'y', 'z'].map(axis => [axis, axis.toUpperCase(), unit]);
     const definitions = [
-        ['acceleration', 'Linear acceleration', axes('m/s²')],
-        ['gravityAcceleration', 'Acceleration including gravity', axes('m/s²')],
-        ['angularVelocity', 'Gyroscope', axes('°/s')],
-        ['orientation', 'Device orientation', [['alpha', 'Alpha (Z)', '°'], ['beta', 'Beta (X)', '°'], ['gamma', 'Gamma (Y)', '°']]],
+        ['gravityAcceleration', 'Acceleration', axes('m/s²')],
+        ['acceleration', 'Acceleration (Excluding Gravity)', axes('m/s²')],
+        ['angularVelocity', 'Gyroscope (Rotation Rate)', axes('°/s')],
+        ['orientation', 'Device orientation', [['alpha', 'Yaw (Z)', '°'], ['beta', 'Pitch (X)', '°'], ['gamma', 'Roll (Y)', '°']]],
         ['compass', 'Compass', [['heading', 'Heading', '°'], ['accuracy', 'Accuracy', '°']]],
-        ['magnetometer', 'Magnetometer', axes('µT'), 'Raw magnetic field is not exposed by iOS Safari.'],
-        ['pressure', 'Barometer', [['value', 'Pressure', 'hPa']], 'Not exposed by iOS Safari.'],
-        ['temperature', 'Temperature', [['value', 'Device temperature', '°C']], 'No browser temperature interface.'],
-        ['ambientLight', 'Ambient light', [['value', 'Illuminance', 'lux']], 'Not exposed by iOS Safari.'],
-        ['motionInterval', 'Motion interval', [['value', 'Reported interval', 'ms']]],
-        ['motionRate', 'Motion event rate', [['value', 'Observed rate', 'Hz']]]
+        ['magnetometer', 'Magnetometer', axes('µT'), 'Data not exposed by iOS to browser apps.'],
+        ['pressure', 'Barometer', [['value', 'Pressure', 'hPa']], 'Data not exposed by iOS to browser apps.'],
+        ['temperature', 'Temperature', [['value', 'Temperature', '°C']], 'Data not exposed by iOS to browser apps.'],
+        ['ambientLight', 'Ambient light', [['value', 'Illuminance', 'lux']], 'Data not exposed by iOS to browser apps.']
+        //['motionRate', 'Motion event rate', [['value', 'Observed rate', 'Hz']]]
     ];
     const groups = definitions.map(([key, title, fields, note]) => [key, createSensorGroup(title, fields, note)]);
     const clock = createSensorGroup('Timing', [['utc', 'UTC clock', 'UTC']]);
