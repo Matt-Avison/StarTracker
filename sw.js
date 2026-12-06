@@ -1,4 +1,4 @@
-const VERSION = '2026.12.04.3';
+const VERSION = '__GIT_COMMIT__';
 const CACHE = 'celestial-nav-release-' + VERSION;
 const FILES = [
     "./",
