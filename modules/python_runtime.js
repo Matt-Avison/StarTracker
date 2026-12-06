@@ -9,6 +9,10 @@ export async function detectStars(image, config, region = null) {
     const ctx = canvas.getContext('2d', {willReadFrequently:true}); ctx.drawImage(img,0,0);
     const pixels = ctx.getImageData(0,0,canvas.width,canvas.height).data;
     const width = canvas.width, height = canvas.height; canvas.width = canvas.height = 0;
+    return request({pixels:pixels.buffer,width,height,config,region},[pixels.buffer]);
+}
+export function processStage(payload) { return request({payload}); }
+function request(message, transfer = []) {
     if (pending) throw Error('Python is already processing');
     if (!worker) {
         worker = new Worker(new URL('./python_worker.js', import.meta.url));
@@ -21,6 +25,6 @@ export async function detectStars(image, config, region = null) {
     }
     return new Promise((resolve,reject) => {
         const id = ++serial; pending = {id,resolve,reject};
-        worker.postMessage({id,pixels:pixels.buffer,width,height,config,region},[pixels.buffer]);
+        worker.postMessage({id,...message},transfer);
     });
 }

@@ -135,3 +135,6 @@
     font-weight: 600;
     color: #cbd5e1;
 }
+.angular-plot { width:100%; height:auto; display:block; }
+.pipeline-select { width:100%; padding:10px; color:inherit; background:#1c2635; border:1px solid #344155; border-radius:8px; }
+.pipeline-metadata-label { flex-shrink:1; min-width:0; }

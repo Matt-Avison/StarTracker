@@ -1,7 +1,12 @@
+import { equivalentFocal } from '../modules/camera_metadata.js';
+import { processStage } from '../modules/python_runtime.js';
 import { detectStars, stopPython } from '../modules/python_runtime.js';
 import { stages, ready, invalidate, complete, fail, exportLog } from '../modules/pipeline.js';
 import { loadImage, sampleIMU } from '../modules/image_acquisition.js';
 
+
+let catalogText = null;
+let catalogName = null;
 
 export function render(container) {
 
@@ -153,11 +158,11 @@ export function render(container) {
                     ? acquisition()
                     : i === 1
                         ? runDetection()
-                        : inspector(i),
+                        : i < 4 ? runAdvanced(i) : inspector(i),
                 row
             );
 
-            run.disabled = !ready(i) || i > 1 || s.status === 'running';
+            run.disabled = !ready(i) || i > 3 || stages.some(s => s.status === 'running');
 
             run.className =
                 i === next && ready(i) ? 'pipeline-ready' : '';
@@ -180,7 +185,7 @@ export function render(container) {
                 s.status === 'failed' ? 'Failed' :
                 !ready(i) ? 'Awaiting input' :
                 s.status === 'running' ? 'Processing' :
-                i > 1 ? 'Ready · Not implemented' :
+                i > 3 ? 'Ready · Not implemented' :
                 'Ready';
 
             center.append(sub);
@@ -220,6 +225,7 @@ export function render(container) {
 
         if (i === 1)
             return detectionInspector();
+        if (i < 4) return advancedInspector(i);
 
         invalidatePendingOperations();
         page = 'detail';
@@ -240,6 +246,7 @@ export function render(container) {
 
         if (i === 1)
             return detectionConfig();
+        if (i === 2 || i === 3) return advancedConfig(i);
 
         invalidatePendingOperations();
         page = 'detail';
@@ -364,8 +371,7 @@ export function render(container) {
 
                     detectionToken++;
 
-                    if (stages[1].status === 'running')
-                        stopPython();
+                    if (stages.some(s => s.status === 'running')) stopPython();
 
                     complete(0, result);
 
@@ -614,7 +620,7 @@ export function render(container) {
 
     async function runDetection() {
 
-        if (!ready(1) || stages[1].status === 'running')
+        if (!ready(1) || stages.some(s => s.status === 'running'))
             return;
 
         // Reject results from superseded detection requests.
@@ -1168,6 +1174,89 @@ export function render(container) {
 
 
     // ========================================================================
+    // STEPS 3 AND 4 - PROJECTION AND IDENTIFICATION
+    // ========================================================================
+    async function runAdvanced(i) {
+        if (!ready(i) || stages.some(s => s.status === 'running')) return;
+        const token = ++detectionToken;
+        invalidate(i);
+        stages[i].status = 'running';
+        advancedInspector(i);
+        try {
+            const config = {...stages[i].config};
+            const payload = {stage:i, detection:stages[1].output, config};
+            if (i === 2) {
+                const exif = config.profile === 'auto' ? await equivalentFocal(stages[0].output.blob) : null;
+                payload.focal = exif ?? config.focal;
+                payload.source = exif ? 'JPEG EXIF' : config.profile === 'auto' ? 'Generic fallback' : config.profile;
+            } else {
+                if (!catalogText) throw Error('Load hip_main.dat in Step 4 settings first.');
+                payload.catalog = catalogText;
+                payload.initial = stages[2].output;
+            }
+            if (token !== detectionToken || disposed) return;
+            const result = await processStage(payload);
+            if (token !== detectionToken || disposed) return;
+            complete(i,result);
+        } catch(e) {
+            if (token === detectionToken && !disposed) fail(i,e);
+        }
+        if (!disposed && token === detectionToken) {
+            if (page === `advanced${i}`) advancedInspector(i);
+            else if (page === 'menu') menu();
+        }
+    }
+    function advancedConfig(i) {
+        invalidatePendingOperations(); page='detail'; container.replaceChildren(); stepHeader(i);
+        const cfg=stages[i].config, panel=section(i===2?'Camera calibration':'Matching settings');
+        const next={...cfg};
+        function field(key,label,min,max,step) {
+            const l=document.createElement('label'); l.className='detection-field'; l.textContent=label;
+            const input=document.createElement('input'); Object.assign(input,{type:'number',min,max,step,value:cfg[key],required:true});
+            l.append(input); panel.append(l); return [key,input];
+        }
+        let inputs;
+        if(i===2) {
+            const select=document.createElement('select'); select.className='pipeline-select';
+            const profiles=[['auto','Automatic (EXIF or fallback)',26],['iPhone 13 Pro ultra-wide','iPhone 13 Pro - 0.5x',13],['iPhone 13 Pro wide','iPhone 13 Pro - 1x',26],['iPhone 13 Pro telephoto','iPhone 13 Pro - 3x',77],['manual','Manual',26]];
+            for(const [value,label] of profiles){const o=document.createElement('option');o.value=value;o.textContent=label;select.append(o);}
+            select.value=cfg.profile; panel.append(select);
+            inputs=[field('focal','Equivalent focal length (mm)',5,500,0.1)];
+            select.onchange=()=>{next.profile=select.value;inputs[0][1].value=profiles.find(p=>p[0]===select.value)[2];};
+            note('Automatic uses JPEG EXIF when available. Presets are nominal; zoom and cropping may alter effective focal length. Optical center is the image center; no additional distortion correction.',panel);
+        } else {
+            inputs=[field('magnitude','Maximum catalog magnitude',0,5,0.1),field('tolerance','Angular tolerance (degrees)',0.01,0.3,0.01),field('span','Focal search range (+/- percent)',0,50,1)];
+            const file=document.createElement('input');file.type='file';file.accept='.dat,.txt';panel.append(file);
+            note(catalogName?`Loaded: ${catalogName}`:'Select the original Hipparcos hip_main.dat catalog.',panel);
+            file.onchange=async()=>{if(!file.files[0])return;const token=operationID;const f=file.files[0];const content=await f.text();if(disposed||token!==operationID)return;catalogText=content;catalogName=f.name;detectionToken++;stopPython();const running=stages.findIndex(s=>s.status==='running');invalidate(running>=0?Math.min(3,running):3);note(`Loaded: ${catalogName}`,panel);};
+        }
+        const controls=buttonGroup();
+        actionButton('Save settings',()=>{if(inputs.some(([,el])=>!el.checkValidity()))return alert('Invalid settings');for(const [k,el] of inputs)next[k]=Number(el.value);if(JSON.stringify(next)!==JSON.stringify(cfg)){detectionToken++;stopPython();const running=stages.findIndex(s=>s.status==='running');invalidate(running>=0?Math.min(i,running):i);stages[i].config=next;}advancedInspector(i);},controls,{primary:true});
+        actionButton('Cancel',()=>advancedInspector(i),controls,{secondary:true});
+    }
+    function angularPlot(parent, observed, catalog=[], matches=[], fov=[60,60]) {
+        const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 340 300');svg.classList.add('angular-plot');parent.append(svg);
+        const scale=Math.min(270/fov[0],230/fov[1]);
+        const xy=p=>[170+p[0]*scale,140+p[1]*scale];
+        function el(tag,attrs,label){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(label!==undefined)e.textContent=label;svg.append(e);return e;}
+        el('rect',{x:30,y:20,width:280,height:240,fill:'#0a101c',rx:6});
+        for(let a=-180;a<=180;a+=10){if(Math.abs(a)<=fov[0]/2){const x=xy([a,0])[0];el('line',{x1:x,x2:x,y1:20,y2:260,stroke:'#344155'});el('text',{x,y:275,fill:'#a0aec0','font-size':9,'text-anchor':'middle'},`${a}°`);}if(Math.abs(a)<=fov[1]/2){const y=xy([0,a])[1];el('line',{x1:30,x2:310,y1:y,y2:y,stroke:'#344155'});el('text',{x:27,y:y+3,fill:'#a0aec0','font-size':9,'text-anchor':'end'},`${-a}°`);}}
+        observed.forEach((p,i)=>{const [x,y]=xy(p);el('circle',{cx:x,cy:y,r:3,fill:'#6ee7a0'});el('text',{x:x+5,y:y-5,fill:'#6ee7a0','font-size':9},i+1);});
+        catalog.forEach((p,j)=>{const [x,y]=xy(p),[ox,oy]=xy(observed[matches[j].index]);el('line',{x1:x,y1:y,x2:ox,y2:oy,stroke:'#fbbf24'});el('circle',{cx:x,cy:y,r:6,fill:'none',stroke:'#60a5fa'});el('text',{x:x+7,y:y+9,fill:'#60a5fa','font-size':9},`HIP ${matches[j].hip}`);});
+        el('text',{x:170,y:294,fill:'#a0aec0','font-size':11,'text-anchor':'middle'},'Horizontal bearing (degrees)');
+    }
+    function advancedInspector(i) {
+        invalidatePendingOperations();page=`advanced${i}`;container.replaceChildren();stepHeader(i);
+        const s=stages[i],out=s.output;
+        if(s.status==='running'){text('Processing...');const controls=buttonGroup();actionButton('Cancel',()=>{detectionToken++;stopPython();invalidate(i);advancedInspector(i);},controls,{wide:true});return;}
+        if(s.error)text(s.error);
+        if(out && i===2){angularPlot(container,out.angles,[],[],out.fov);note('Angular offsets from the optical axis. Vertical positive is up on the plot.');const panel=section('Initial calibration');for(const [k,v] of [['Source',out.source],['Equivalent focal length',`${out.focal.toFixed(2)} mm`],['Horizontal field of view',`${out.fov[0].toFixed(2)}°`],['Vertical field of view',`${out.fov[1].toFixed(2)}°`],['Projected stars',out.bearings.length]])metadataRow(k,v,panel);}
+        else if(out){const initial=stages[2].output;let refined=true;const plot=document.createElement('div');container.append(plot);const controls=buttonGroup();const toggle=actionButton('Show initial calibration',()=>{refined=!refined;redraw();},controls,{wide:true});function redraw(){plot.replaceChildren();const p=refined?out.refined:initial;angularPlot(plot,p.angles,refined?out.catalog_refined:out.catalog_initial,out.matches,p.fov);toggle.textContent=refined?'Show initial calibration':'Show refined calibration';}redraw();note('Green: observed stars. Blue: catalog stars. Yellow: alignment residuals.');const panel=section('Matching results');for(const [k,v] of [['Matched stars',`${out.matches.length} / ${initial.bearings.length}`],['Initial focal length',`${initial.focal.toFixed(2)} mm`],['Refined focal length',`${out.refined.focal.toFixed(2)} mm`],['Initial angular RMS',`${out.initial_rms.toFixed(3)}°`],['Refined angular RMS',`${out.refined_rms.toFixed(3)}°`],['Catalog stars searched',out.catalog_count]])metadataRow(k,v,panel);}
+        else note(i===3&&!catalogText?'Load the Hipparcos catalog in Settings before running.':'No results yet.');
+        const controls=buttonGroup();actionButton(out?'Run again':'Run',()=>runAdvanced(i),controls,{primary:true}).disabled=!ready(i)||stages.some(s=>s.status==='running');actionButton('Settings',()=>advancedConfig(i),controls,{secondary:true});
+    }
+
+    // ========================================================================
     // STEP 3 - CAMERA & LENS CORRECTIONS
     // Convert detected image coordinates into calibrated camera-frame vectors.
     // Not yet implemented.
@@ -1226,8 +1315,8 @@ export function render(container) {
         disposed = true;
         detectionToken++;
 
-        if (stages[1].status === 'running')
-            invalidate(1);
+        const running = stages.findIndex(s => s.status === 'running');
+        if (running >= 0) invalidate(running);
 
         stopPython();
         invalidatePendingOperations();
