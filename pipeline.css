@@ -18,3 +18,98 @@
 .detection-viewport { overflow:auto; max-height:70dvh; margin-top:12px; }
 .detection-field { display:grid; gap:6px; margin:12px 0; }
 .detection-field input { width:100%; box-sizing:border-box; padding:10px; color:inherit; background:#1c2635; border:1px solid #344155; border-radius:8px; }
+
+/* ========================================================================
+   PIPELINE SECTIONS AND BUTTON GROUPS
+   ======================================================================== */
+
+.pipeline-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 20px 0;
+    min-width: 0;
+}
+
+.pipeline-section-title {
+    margin: 0 0 2px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #a0aec0;
+}
+
+.pipeline-button-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+}
+
+.pipeline-button-group button {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    margin: 0;
+    padding: 10px 12px;
+    font-size: 0.9rem;
+    text-align: center;
+    border-radius: 8px;
+    white-space: normal;
+}
+
+.pipeline-button-wide {
+    grid-column: 1 / -1;
+}
+
+.pipeline-button-group button.pipeline-button-primary {
+    background: #344155;
+    color: #e8eef7;
+}
+
+.pipeline-button-group button.pipeline-button-secondary {
+    background: transparent;
+    color: #a0aec0;
+}
+
+.pipeline-note {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: #a0aec0;
+}
+
+
+/* ========================================================================
+   PIPELINE METADATA DISPLAY
+   ======================================================================== */
+
+.pipeline-metadata {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.pipeline-metadata-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid #344155;
+    font-size: 0.85rem;
+}
+
+.pipeline-metadata-label {
+    color: #a0aec0;
+    flex-shrink: 0;
+}
+
+.pipeline-metadata-value {
+    min-width: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}

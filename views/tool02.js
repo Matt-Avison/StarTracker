@@ -1,6 +1,6 @@
 import { detectStars, stopPython } from '../modules/python_runtime.js';
 import { stages, ready, invalidate, complete, fail, exportLog } from '../modules/pipeline.js';
-import { openCamera, capture, loadImage, sampleIMU } from '../modules/image_acquisition.js';
+import { loadImage, sampleIMU } from '../modules/image_acquisition.js';
 
 
 export function render(container) {
@@ -12,14 +12,11 @@ export function render(container) {
 
     let detectionToken = 0;
     let page = 'menu';
-    let stream = null;
     let generation = 0;
     let disposed = false;
 
     const stop = () => {
         generation++;
-        stream?.getTracks().forEach(t => t.stop());
-        stream = null;
     };
 
     const button = (label, action, parent = container) => {
@@ -34,8 +31,85 @@ export function render(container) {
         const p = document.createElement('p');
         p.textContent = value;
         parent.append(p);
-    };
+        };
 
+    // Create a titled section for related controls or measurements.
+    function section(title, parent = container) {
+
+        const element = document.createElement('section');
+        element.className = 'pipeline-section';
+
+        const heading = document.createElement('h3');
+        heading.className = 'pipeline-section-title';
+        heading.textContent = title;
+
+        element.append(heading);
+        parent.append(element);
+
+        return element;
+    }
+
+
+    // Create a consistently spaced group of equal-width buttons.
+    function buttonGroup(parent = container) {
+        const group = document.createElement('div');
+        group.className = 'pipeline-button-group';
+        parent.append(group);
+        return group;
+    }
+
+
+    // Create a styled button within a button group.
+    function actionButton(
+        label,
+        action,
+        parent,
+        { wide = false, primary = false, secondary = false } = {}
+    ) {
+
+        const b = button(label, action, parent);
+
+        if (wide)
+            b.classList.add('pipeline-button-wide');
+
+        if (primary)
+            b.classList.add('pipeline-button-primary');
+
+        if (secondary)
+            b.classList.add('pipeline-button-secondary');
+
+        return b;
+    }
+
+
+    // Display supplementary instructions.
+    function note(value, parent = container) {
+
+        const p = document.createElement('p');
+        p.className = 'pipeline-note';
+        p.textContent = value;
+
+        parent.append(p);
+    }
+
+
+    // Display a labeled metadata value.
+    function metadataRow(label, value, parent) {
+
+        const row = document.createElement('div');
+        row.className = 'pipeline-metadata-row';
+
+        const name = document.createElement('span');
+        name.className = 'pipeline-metadata-label';
+        name.textContent = label;
+
+        const data = document.createElement('span');
+        data.className = 'pipeline-metadata-value';
+        data.textContent = value ?? 'N/A';
+
+        row.append(name, data);
+        parent.append(row);
+    }
 
     // ========================================================================
     // PIPELINE MENU AND STAGE ROUTING
@@ -146,7 +220,7 @@ export function render(container) {
 
         text(
             i === 0
-                ? 'System camera requests native capture; Night Mode availability depends on iOS. Import native Night Mode photos if needed. Assign UTC and IMU independently.'
+                ? 'App measures the device orientation at the time of taking a picture if granted camera permissions. "Night Mode" availability depends on the device and browser. Assign UTC and IMU independently if loading an image.'
                 : 'Configuration options will be added with this stage.'
         );
     }
@@ -171,22 +245,23 @@ export function render(container) {
         // Image preview
         // --------------------------------------------------------------------
 
-        const preview = button(
-            '',
-            () => out ? imageActions() : systemInput.click()
-        );
-
+        const preview = document.createElement(out ? 'button' : 'div');
         preview.className = 'pipeline-preview';
 
         if (out) {
             const img = document.createElement('img');
             img.src = out.url;
             img.alt = 'Captured sky image';
+
             preview.append(img);
+            preview.onclick = imageActions;
         }
         else {
-            preview.textContent = 'Tap to open system camera';
+            preview.classList.add('pipeline-preview-empty');
+            preview.textContent = 'No image acquired';
         }
+
+        container.append(preview);
 
 
         // --------------------------------------------------------------------
@@ -240,13 +315,27 @@ export function render(container) {
 
             return input;
         }
-
         const systemInput = picker('system camera request', true);
         const importInput = picker('imported image', false);
+        const imageSection = section('Image acquisition');
+        const imageControls = buttonGroup(imageSection);
 
-        button('System camera', () => systemInput.click());
-        button('Load existing image', () => importInput.click());
-        button('Live browser camera', camera);
+        actionButton(
+            'Open camera',
+            () => systemInput.click(),
+            imageControls
+        );
+
+        actionButton(
+            'Load image',
+            () => importInput.click(),
+            imageControls
+        );
+
+        note(
+            'Disable flash and enable Night Mode when available.',
+            imageSection
+        );
 
 
         // --------------------------------------------------------------------
@@ -255,65 +344,84 @@ export function render(container) {
 
         if (out) {
 
+            const metadataSection = section('Time & IMU metadata');
+            const metadataControls = buttonGroup(metadataSection);
+
             // Update metadata without rerunning image-based processing.
             function updateMetadata(values) {
 
                 Object.assign(out, values);
 
-                // Image geometry and star detections are unchanged.
-                // Only the location estimate is invalidated.
+                // Only invalidate the location estimate.
                 invalidate(5);
 
                 acquisition();
             }
 
-            // Assign the current system time to the image.
-            button('Use current UTC time', () => updateMetadata({
-                utc: new Date().toISOString(),
-                timeSource: 'manual current time override'
-            }));
+            // Assign current system time.
+            actionButton(
+                'Assign current UTC',
+                () => updateMetadata({
+                    utc: new Date().toISOString(),
+                    timeSource: 'manual current time override'
+                }),
+                metadataControls
+            );
 
-            // Acquire a new IMU snapshot for the existing image.
-            const imuButton = button('Capture current IMU', async () => {
+            // Acquire a new IMU snapshot.
+            const imuButton = actionButton(
+                'Capture IMU',
+                async () => {
 
-                const token = generation;
+                    const token = generation;
 
-                imuButton.disabled = true;
-                imuButton.textContent = 'Sampling IMU…';
+                    imuButton.disabled = true;
+                    imuButton.textContent = 'Sampling IMU...';
 
-                try {
-                    const result = await sampleIMU();
+                    try {
+                        const result = await sampleIMU();
 
-                    if (!disposed &&
-                        token === generation &&
-                        stages[0].output === out) {
+                        if (!disposed &&
+                            token === generation &&
+                            stages[0].output === out) {
 
-                        updateMetadata({
-                            ...result,
-                            imuSource: 'manual current IMU override'
-                        });
+                            updateMetadata({
+                                ...result,
+                                imuSource: 'manual current IMU override'
+                            });
+                        }
                     }
-                }
-                catch (e) {
-                    if (!disposed && token === generation) {
-                        alert(String(e));
-                        imuButton.disabled = false;
-                        imuButton.textContent = 'Capture current IMU';
+                    catch (e) {
+                        if (!disposed && token === generation) {
+                            alert(String(e));
+                            imuButton.disabled = false;
+                            imuButton.textContent = 'Capture IMU';
+                        }
                     }
-                }
-            });
+                },
+                metadataControls
+            );
 
-            // Remove assigned metadata without removing the image.
-            button('Clear assigned time / IMU', () => updateMetadata({
-                utc: null,
-                sensors: null,
-                imuUTC: null,
-                screenAngle: null,
-                timeSource: null,
-                imuSource: null
-            }));
+            // Clear metadata without removing the image.
+            actionButton(
+                'Clear assigned metadata',
+                () => updateMetadata({
+                    utc: null,
+                    sensors: null,
+                    imuUTC: null,
+                    screenAngle: null,
+                    timeSource: null,
+                    imuSource: null
+                }),
+                metadataControls,
+                { wide: true, secondary: true }
+            );
+
+            note(
+                'Keep the device steady between image and IMU capture.',
+                metadataSection
+            );
         }
-
 
         // --------------------------------------------------------------------
         // Display image metadata and captured sensor measurements
@@ -322,36 +430,59 @@ export function render(container) {
         if (s.error)
             text(s.error);
 
-        text(`UTC: ${out?.utc ?? '—'}`);
-        text(`Image: ${out ? `${out.width} × ${out.height}` : '—'}`);
-
-        for (const [key, label] of [
-            ['orientation', 'Orientation'],
-            ['gravityAcceleration', 'Acceleration including gravity'],
-            ['acceleration', 'Linear acceleration'],
-            ['angularVelocity', 'Angular velocity'],
-            ['compass', 'Compass']
-        ]) {
-
-            const sample = out?.sensors?.[key];
-
-            const fields =
-                key === 'orientation' ? ['alpha', 'beta', 'gamma'] :
-                key === 'compass' ? ['heading', 'accuracy'] :
-                ['x', 'y', 'z'];
-
-            text(`${label}: ${fields.map(f => `${f}: ${Number.isFinite(sample?.[f]) ? sample[f].toFixed(3) : '—'}`).join(' · ')} ${sample?.unit ?? ''} ${sample ? `(${sample.status}; age ${sample.timestamp ? Date.parse(out.imuUTC ?? out.utc) - sample.timestamp : '—'} ms)` : ''}`);
-        }
-
-        // Display metadata provenance.
         if (out) {
-            text(`Image source: ${out.source}`);
-            text(`Time source: ${out.timeSource ?? 'not assigned'}`);
-            text(`IMU UTC: ${out.imuUTC ?? '—'}`);
-            text(`IMU source: ${out.imuSource ?? 'not assigned'}`);
-            text('Assigned metadata may not match the original exposure. Keep the device steady.');
+
+            const details = section('Image metadata');
+
+            metadataRow('Resolution', `${out.width} x ${out.height}`, details);
+            metadataRow('Image source', out.source, details);
+            metadataRow('UTC', out.utc, details);
+            metadataRow('Time source', out.timeSource, details);
+            metadataRow('IMU UTC', out.imuUTC, details);
+            metadataRow('IMU source', out.imuSource, details);
+
+            // Display each sensor measurement in its own section.
+            for (const [key, label] of [
+                ['orientation', 'Orientation'],
+                ['gravityAcceleration', 'Acceleration including gravity'],
+                ['acceleration', 'Linear acceleration'],
+                ['angularVelocity', 'Angular velocity'],
+                ['compass', 'Compass']
+            ]) {
+
+                const sample = out.sensors?.[key];
+                const group = section(label);
+
+                const fields =
+                    key === 'orientation' ? ['alpha', 'beta', 'gamma'] :
+                    key === 'compass' ? ['heading', 'accuracy'] :
+                    ['x', 'y', 'z'];
+
+                for (const field of fields) {
+
+                    const value = Number.isFinite(sample?.[field])
+                        ? `${sample[field].toFixed(3)} ${sample.unit ?? ''}`
+                        : 'N/A';
+
+                    metadataRow(field.toUpperCase(), value, group);
+                }
+
+                metadataRow('Status', sample?.status, group);
+
+                const age = Date.parse(out.imuUTC ?? out.utc)
+                    - sample?.timestamp;
+
+                metadataRow(
+                    'Sample age',
+                    sample?.timestamp && Number.isFinite(age)
+                        ? `${age} ms`
+                        : null,
+                    group
+                );
+            }
+
+            note('Assigned metadata may not match the original exposure.');
         }
-    }
 
 
     // ------------------------------------------------------------------------
@@ -360,24 +491,25 @@ export function render(container) {
 
     function imageActions() {
 
+        stop();
         page = 'detail';
         container.replaceChildren();
 
-        button('View full image', () => {
+        const img = document.createElement('img');
+        img.className = 'pipeline-full';
+        img.src = stages[0].output.url;
+        img.alt = 'Captured sky image';
 
-            container.replaceChildren();
+        container.append(img);
 
-            const img = document.createElement('img');
-            img.className = 'pipeline-full';
-            img.src = stages[0].output.url;
+        const controls = buttonGroup();
 
-            container.append(img);
-
-            button('Back to acquisition', acquisition);
-        });
-
-        button('Take new image', camera);
-        button('Cancel', acquisition);
+        actionButton(
+            'Back to acquisition',
+            acquisition,
+            controls,
+            { wide: true }
+        );
     }
 
 
@@ -386,73 +518,73 @@ export function render(container) {
     // Open a video stream and handle image capture or cancellation.
     // ------------------------------------------------------------------------
 
-    async function camera() {
+    // async function camera() {
 
-        stop();
-        page = 'detail';
-        container.replaceChildren();
+    //     stop();
+    //     page = 'detail';
+    //     container.replaceChildren();
 
-        const token = generation;
+    //     const token = generation;
 
-        const video = document.createElement('video');
-        video.className = 'pipeline-full';
-        video.playsInline = true;
-        video.muted = true;
+    //     const video = document.createElement('video');
+    //     video.className = 'pipeline-full';
+    //     video.playsInline = true;
+    //     video.muted = true;
 
-        container.append(video);
+    //     container.append(video);
 
-        // Capture a frame from the live camera stream.
-        const shutter = button('Capture image', async () => {
+    //     // Capture a frame from the live camera stream.
+    //     const shutter = button('Capture image', async () => {
 
-            shutter.disabled = true;
+    //         shutter.disabled = true;
 
-            try {
-                const result = await capture(video);
+    //         try {
+    //             const result = await capture(video);
 
-                if (disposed || token !== generation) {
-                    URL.revokeObjectURL(result.url);
-                    return;
-                }
+    //             if (disposed || token !== generation) {
+    //                 URL.revokeObjectURL(result.url);
+    //                 return;
+    //             }
 
-                detectionToken++;
+    //             detectionToken++;
 
-                if (stages[1].status === 'running')
-                    stopPython();
+    //             if (stages[1].status === 'running')
+    //                 stopPython();
 
-                complete(0, result);
-                acquisition();
-            }
-            catch (e) {
-                if (!disposed && token === generation) {
-                    fail(0, e);
-                    acquisition();
-                }
-            }
-        });
+    //             complete(0, result);
+    //             acquisition();
+    //         }
+    //         catch (e) {
+    //             if (!disposed && token === generation) {
+    //                 fail(0, e);
+    //                 acquisition();
+    //             }
+    //         }
+    //     });
 
-        shutter.disabled = true;
+    //     shutter.disabled = true;
 
-        button('Cancel', acquisition);
+    //     button('Cancel', acquisition);
 
-        // Initialize the camera stream.
-        try {
-            const opened = await openCamera(video);
+    //     // Initialize the camera stream.
+    //     try {
+    //         const opened = await openCamera(video);
 
-            if (disposed || token !== generation) {
-                opened.getTracks().forEach(t => t.stop());
-                return;
-            }
+    //         if (disposed || token !== generation) {
+    //             opened.getTracks().forEach(t => t.stop());
+    //             return;
+    //         }
 
-            stream = opened;
-            shutter.disabled = false;
-        }
-        catch (e) {
-            if (!disposed && token === generation) {
-                fail(0, e);
-                acquisition();
-            }
-        }
-    }
+    //         stream = opened;
+    //         shutter.disabled = false;
+    //     }
+    //     catch (e) {
+    //         if (!disposed && token === generation) {
+    //             fail(0, e);
+    //             acquisition();
+    //         }
+    //     }
+    // }
 
 
     // ========================================================================
