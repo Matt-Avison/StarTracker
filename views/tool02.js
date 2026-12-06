@@ -6,6 +6,15 @@ import { loadImage, sampleIMU } from '../modules/image_acquisition.js';
 
 
 let catalogText = null;
+let starNames = null;
+async function loadStarNames() {
+    if (starNames === null) {
+        const response = await fetch(new URL('../data/star_names.json', import.meta.url));
+        if (!response.ok) throw Error(`Cannot load star names (${response.status})`);
+        starNames = await response.json();
+    }
+    return starNames;
+}
 
 const CATALOG_URL = new URL(
     '../data/hip_filtered.dat',
@@ -1275,7 +1284,7 @@ export function render(container) {
         actionButton('Save settings',()=>{if(inputs.some(([,el])=>!el.checkValidity()))return alert('Invalid settings');for(const [k,el] of inputs)if(!el.disabled)next[k]=Number(el.value);if(JSON.stringify(next)!==JSON.stringify(cfg)){detectionToken++;stopPython();const running=stages.findIndex(s=>s.status==='running');invalidate(running>=0?Math.min(i,running):i);stages[i].config=next;}advancedInspector(i);},controls,{primary:true});
         actionButton('Cancel',()=>advancedInspector(i),controls,{secondary:true});
     }
-    function angularPlot(parent, observed, catalog=[], matches=[], fov=[60,60]) {
+    function angularPlot(parent, observed, catalog=[], matches=[], fov=[60,60], names=null) {
         const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 340 300');svg.classList.add('angular-plot');parent.append(svg);
         const scale=Math.min(270/fov[0],230/fov[1]);
         const xy=p=>[170+p[0]*scale,140+p[1]*scale];
@@ -1283,7 +1292,7 @@ export function render(container) {
         el('rect',{x:30,y:20,width:280,height:240,fill:'#0a101c',rx:6});
         for(let a=-180;a<=180;a+=10){if(Math.abs(a)<=fov[0]/2){const x=xy([a,0])[0];el('line',{x1:x,x2:x,y1:20,y2:260,stroke:'#344155'});el('text',{x,y:275,fill:'#a0aec0','font-size':9,'text-anchor':'middle'},`${a}°`);}if(Math.abs(a)<=fov[1]/2){const y=xy([0,a])[1];el('line',{x1:30,x2:310,y1:y,y2:y,stroke:'#344155'});el('text',{x:27,y:y+3,fill:'#a0aec0','font-size':9,'text-anchor':'end'},`${-a}°`);}}
         observed.forEach((p,i)=>{const [x,y]=xy(p);el('circle',{cx:x,cy:y,r:3,fill:'#6ee7a0'});el('text',{x:x+5,y:y-5,fill:'#6ee7a0','font-size':9},i+1);});
-        catalog.forEach((p,j)=>{const [x,y]=xy(p),[ox,oy]=xy(observed[matches[j].index]);el('line',{x1:x,y1:y,x2:ox,y2:oy,stroke:'#fbbf24'});el('circle',{cx:x,cy:y,r:6,fill:'none',stroke:'#60a5fa'});el('text',{x:x+7,y:y+9,fill:'#60a5fa','font-size':9},`HIP ${matches[j].hip}`);});
+        catalog.forEach((p,j)=>{const [x,y]=xy(p),[ox,oy]=xy(observed[matches[j].index]);el('line',{x1:x,y1:y,x2:ox,y2:oy,stroke:'#fbbf24'});el('circle',{cx:x,cy:y,r:6,fill:'none',stroke:'#60a5fa'});el('text',{x:x+7,y:y+9,fill:'#60a5fa','font-size':9},names?.[matches[j].hip] ?? `HIP ${matches[j].hip}`);});
         el('text',{x:170,y:294,fill:'#a0aec0','font-size':11,'text-anchor':'middle'},'Horizontal bearing (degrees)');
     }
     function renderMatchingProgress() {
@@ -1310,7 +1319,13 @@ export function render(container) {
         if(s.status==='running'){if(i===3){const panel=section('Search progress');panel.dataset.matchingProgress='';renderMatchingProgress();}else text('Processing...');const controls=buttonGroup();actionButton('Cancel',()=>{detectionToken++;stopPython();invalidate(i);advancedInspector(i);},controls,{wide:true});return;}
         if(s.error)text(s.error);
         if(out && i===2){angularPlot(container,out.angles,[],[],out.fov);note('Angular offsets from the optical axis. Vertical positive is up on the plot.');const panel=section('Initial calibration');for(const [k,v] of [['Source',out.source],['Equivalent focal length',`${out.focal.toFixed(2)} mm`],['Horizontal field of view',`${out.fov[0].toFixed(2)}°`],['Vertical field of view',`${out.fov[1].toFixed(2)}°`],['Projected stars',out.bearings.length]])metadataRow(k,v,panel);}
-        else if(out){const initial=stages[2].output;let refined=true;const plot=document.createElement('div');container.append(plot);const controls=buttonGroup();const toggle=actionButton('Show initial calibration',()=>{refined=!refined;redraw();},controls,{wide:true});function redraw(){plot.replaceChildren();const p=refined?out.refined:initial;angularPlot(plot,p.angles,refined?out.catalog_refined:out.catalog_initial,out.matches,p.fov);toggle.textContent=refined?'Show initial calibration':'Show refined calibration';}redraw();note('Green: observed stars. Blue: catalog stars. Yellow: alignment residuals.');const panel=section('Matching results');for(const [k,v] of [['Matched stars',`${out.matches.length} / ${initial.bearings.length}`],['Initial focal length',`${initial.focal.toFixed(2)} mm`],['Refined focal length',`${out.refined.focal.toFixed(2)} mm`],['Initial angular RMS',`${out.initial_rms.toFixed(3)}°`],['Refined angular RMS',`${out.refined_rms.toFixed(3)}°`],['Catalog stars searched',out.catalog_count]])metadataRow(k,v,panel);}
+        else if(out){const initial=stages[2].output;let refined=true;let showNames=false;const plot=document.createElement('div');container.append(plot);const controls=buttonGroup();const toggle=actionButton('Show initial calibration',()=>{refined=!refined;redraw();},controls,{wide:true});const nameToggle=actionButton('Show common names',async()=>{
+            if(showNames){showNames=false;redraw();return;}
+            nameToggle.disabled=true;
+            try { await loadStarNames(); showNames=true; redraw(); }
+            catch(e){alert(e.message || String(e));}
+            finally{nameToggle.disabled=false;}
+        },controls,{wide:true});function redraw(){plot.replaceChildren();const p=refined?out.refined:initial;angularPlot(plot,p.angles,refined?out.catalog_refined:out.catalog_initial,out.matches,p.fov,showNames?starNames:null);nameToggle.textContent=showNames?'Show HIP identifiers':'Show common names';toggle.textContent=refined?'Show initial calibration':'Show refined calibration';}redraw();note('Green: observed stars. Blue: catalog stars. Yellow: alignment residuals.');const panel=section('Matching results');for(const [k,v] of [['Matched stars',`${out.matches.length} / ${initial.bearings.length}`],['Initial focal length',`${initial.focal.toFixed(2)} mm`],['Refined focal length',`${out.refined.focal.toFixed(2)} mm`],['Initial angular RMS',`${out.initial_rms.toFixed(3)}°`],['Refined angular RMS',`${out.refined_rms.toFixed(3)}°`],['Catalog stars searched',out.catalog_count]])metadataRow(k,v,panel);}
         else note('No results yet.');
         if (i === 3 && s.diagnostics?.length) {
             const panel = section('Search diagnostics');
