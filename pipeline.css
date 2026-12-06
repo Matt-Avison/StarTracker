@@ -113,3 +113,12 @@
     overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
 }
+
+.pipeline-preview-empty {
+    box-sizing: border-box;
+    border: 1px dashed #344155;
+    border-radius: 8px;
+    color: #a0aec0;
+    font-size: 0.9rem;
+    cursor: default;
+}

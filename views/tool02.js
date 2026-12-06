@@ -12,13 +12,12 @@ export function render(container) {
 
     let detectionToken = 0;
     let page = 'menu';
-    let generation = 0;
+    let operationID = 0;
     let disposed = false;
 
-    const stop = () => {
-        generation++;
-    };
-
+    function invalidatePendingOperations() {
+        operationID++;
+    }
     const button = (label, action, parent = container) => {
         const b = document.createElement('button');
         b.textContent = label;
@@ -118,7 +117,7 @@ export function render(container) {
 
     function menu() {
 
-        stop();
+        invalidatePendingOperations();
         page = 'menu';
 
         container.innerHTML = '<div class="pipeline-list"></div>';
@@ -178,7 +177,7 @@ export function render(container) {
         actions.className = 'pipeline-actions';
         container.append(actions);
 
-        button('Reset pipeline', () => {
+        button('Reset', () => {
             if (confirm('Clear all processing outputs?')) {
                 detectionToken++;
                 stopPython();
@@ -187,7 +186,7 @@ export function render(container) {
             }
         }, actions);
 
-        button('Export log', exportLog, actions);
+        button('Save Results', exportLog, actions);
     }
 
 
@@ -197,7 +196,7 @@ export function render(container) {
         if (i === 1)
             return detectionInspector();
 
-        stop();
+        invalidatePendingOperations();
         page = 'detail';
         container.replaceChildren();
 
@@ -212,7 +211,7 @@ export function render(container) {
         if (i === 1)
             return detectionConfig();
 
-        stop();
+        invalidatePendingOperations();
         page = 'detail';
         container.replaceChildren();
 
@@ -220,7 +219,7 @@ export function render(container) {
 
         text(
             i === 0
-                ? 'App measures the device orientation at the time of taking a picture if granted camera permissions. "Night Mode" availability depends on the device and browser. Assign UTC and IMU independently if loading an image.'
+                ? 'Capture or import a sky image. Night Mode availability depends on the device and browser. Assign UTC and IMU measurements independently, keeping the device orientation unchanged between measurements.'
                 : 'Configuration options will be added with this stage.'
         );
     }
@@ -233,7 +232,7 @@ export function render(container) {
 
     function acquisition() {
 
-        stop();
+        invalidatePendingOperations();
         page = 'detail';
         container.replaceChildren();
 
@@ -287,12 +286,12 @@ export function render(container) {
                 if (!input.files[0])
                     return;
 
-                const token = ++generation;
+                const token = ++operationID;
 
                 try {
                     const result = await loadImage(input.files[0], source);
 
-                    if (disposed || token !== generation) {
+                    if (disposed || token !== operationID) {
                         URL.revokeObjectURL(result.url);
                         return;
                     }
@@ -306,7 +305,7 @@ export function render(container) {
                     acquisition();
                 }
                 catch (e) {
-                    if (!disposed && token === generation) {
+                    if (!disposed && token === operationID) {
                         alert(String(e));
                         acquisition();
                     }
@@ -373,7 +372,7 @@ export function render(container) {
                 'Capture IMU',
                 async () => {
 
-                    const token = generation;
+                    const token = operationID;
 
                     imuButton.disabled = true;
                     imuButton.textContent = 'Sampling IMU...';
@@ -382,7 +381,7 @@ export function render(container) {
                         const result = await sampleIMU();
 
                         if (!disposed &&
-                            token === generation &&
+                            token === operationID &&
                             stages[0].output === out) {
 
                             updateMetadata({
@@ -392,7 +391,7 @@ export function render(container) {
                         }
                     }
                     catch (e) {
-                        if (!disposed && token === generation) {
+                        if (!disposed && token === operationID) {
                             alert(String(e));
                             imuButton.disabled = false;
                             imuButton.textContent = 'Capture IMU';
@@ -483,6 +482,7 @@ export function render(container) {
 
             note('Assigned metadata may not match the original exposure.');
         }
+    }
 
 
     // ------------------------------------------------------------------------
@@ -491,7 +491,7 @@ export function render(container) {
 
     function imageActions() {
 
-        stop();
+        invalidatePendingOperations();
         page = 'detail';
         container.replaceChildren();
 
@@ -520,11 +520,11 @@ export function render(container) {
 
     // async function camera() {
 
-    //     stop();
+    //     invalidatePendingOperations();
     //     page = 'detail';
     //     container.replaceChildren();
 
-    //     const token = generation;
+    //     const token = operationID;
 
     //     const video = document.createElement('video');
     //     video.className = 'pipeline-full';
@@ -541,7 +541,7 @@ export function render(container) {
     //         try {
     //             const result = await capture(video);
 
-    //             if (disposed || token !== generation) {
+    //             if (disposed || token !== operationID) {
     //                 URL.revokeObjectURL(result.url);
     //                 return;
     //             }
@@ -555,7 +555,7 @@ export function render(container) {
     //             acquisition();
     //         }
     //         catch (e) {
-    //             if (!disposed && token === generation) {
+    //             if (!disposed && token === operationID) {
     //                 fail(0, e);
     //                 acquisition();
     //             }
@@ -570,8 +570,8 @@ export function render(container) {
     //     try {
     //         const opened = await openCamera(video);
 
-    //         if (disposed || token !== generation) {
-    //             opened.getTracks().forEach(t => t.stop());
+    //         if (disposed || token !== operationID) {
+    //             opened.getTracks().forEach(t => t.invalidatePendingOperations());
     //             return;
     //         }
 
@@ -579,7 +579,7 @@ export function render(container) {
     //         shutter.disabled = false;
     //     }
     //     catch (e) {
-    //         if (!disposed && token === generation) {
+    //         if (!disposed && token === operationID) {
     //             fail(0, e);
     //             acquisition();
     //         }
@@ -645,7 +645,7 @@ export function render(container) {
 
     function detectionConfig() {
 
-        stop();
+        invalidatePendingOperations();
         page = 'detail';
         container.replaceChildren();
 
@@ -719,7 +719,7 @@ export function render(container) {
 
     function detectionInspector() {
 
-        stop();
+        invalidatePendingOperations();
         page = 'detection';
         container.replaceChildren();
 
@@ -987,7 +987,7 @@ export function render(container) {
             invalidate(1);
 
         stopPython();
-        stop();
+        invalidatePendingOperations();
 
         container.removeEventListener('tool-back', back);
     };
