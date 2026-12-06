@@ -1327,6 +1327,9 @@ export function render(container) {
             finally{nameToggle.disabled=false;}
         },controls,{wide:true});function redraw(){plot.replaceChildren();const p=refined?out.refined:initial;angularPlot(plot,p.angles,refined?out.catalog_refined:out.catalog_initial,out.matches,p.fov,showNames?starNames:null);nameToggle.textContent=showNames?'Show HIP identifiers':'Show common names';toggle.textContent=refined?'Show initial calibration':'Show refined calibration';}redraw();note('Green: observed stars. Blue: catalog stars. Yellow: alignment residuals.');const panel=section('Matching results');for(const [k,v] of [['Matched stars',`${out.matches.length} / ${initial.bearings.length}`],['Initial focal length',`${initial.focal.toFixed(2)} mm`],['Refined focal length',`${out.refined.focal.toFixed(2)} mm`],['Initial angular RMS',`${out.initial_rms.toFixed(3)}°`],['Refined angular RMS',`${out.refined_rms.toFixed(3)}°`],['Catalog stars searched',out.catalog_count]])metadataRow(k,v,panel);}
         else note('No results yet.');
+        if (i === 3 && s.status === 'failed' && !s.diagnostics?.length) {
+            note('No diagnostic events received. Check that the Python worker, runtime and calibration bridge are updated together.');
+        }
         if (i === 3 && s.diagnostics?.length) {
             const panel = section('Search diagnostics');
             for (const e of s.diagnostics.filter(e => e.finished)) {

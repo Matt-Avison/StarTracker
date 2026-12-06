@@ -22,26 +22,15 @@ self.onmessage = async ({data}) => {
         runtime ??= initialize().catch(e => { runtime = null; throw e; });
         const py = await runtime;
         if (data.payload && !calibrationLoaded) {
-            const extra = await fetch(
-                new URL('./calibration_bridge.py', self.location.href)
-            );
-
+            const extra = await fetch(new URL('./calibration_bridge.py', self.location.href));
             if (!extra.ok) throw Error('Cannot load calibration bridge');
-
             py.runPython(await extra.text());
             calibrationLoaded = true;
         }
         const fn = py.globals.get(data.payload ? 'process_stage' : 'detect_image');
         try {
-            const result = data.payload ? fn(JSON.stringify(data.payload)) : fn(new Uint8Array(data.pixels), data.width, data.height, JSON.stringify(data.config), JSON.stringify(data.region ?? null));
+            const result = data.payload ? fn(JSON.stringify(data.payload), event => self.postMessage({id:data.id, progress:JSON.parse(event)})) : fn(new Uint8Array(data.pixels), data.width, data.height, JSON.stringify(data.config), JSON.stringify(data.region ?? null));
             self.postMessage({id:data.id, result:JSON.parse(result)});
         } finally { fn.destroy(); }
-    } catch (e) {
-        console.error('Python worker error:', e);
-
-        self.postMessage({
-            id: data.id,
-            error: e?.message || e?.stack || String(e)
-        });
-    }
+    } catch(e) { self.postMessage({id:data.id,error:e?.message || e?.stack || String(e)}); }
 };
