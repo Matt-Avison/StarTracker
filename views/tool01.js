@@ -23,7 +23,7 @@ export function render(container) {
         //['motionRate', 'Motion event rate', [['value', 'Observed rate', 'Hz']]]
     ];
     const groups = definitions.map(([key, title, fields, note]) => [key, createSensorGroup(title, fields, note)]);
-    const clock = createSensorGroup('Timing', [['utc', 'UTC clock', 'UTC']]);
+    const clock = createSensorGroup('System Clock', [['utc', 'UTC Time', 'UTC']]);
     container.append(...groups.map(([, group]) => group.element), clock.element);
     let disposed = false;
     enable.onclick = async () => {
