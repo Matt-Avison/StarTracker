@@ -290,6 +290,20 @@ export function render(container) {
 
                 try {
                     const result = await loadImage(input.files[0], source);
+                    // Automatically assign metadata for system camera captures.
+                    if (system) {
+                        result.utc = new Date().toISOString();
+                        result.timeSource = 'system camera return time';
+                        try {
+                            Object.assign(result, await sampleIMU());
+                            result.imuSource = 'system camera return measurement';
+                            result.timing = 'Measurements acquired after camera return';
+                        }
+                        catch (e) {
+                            result.imuSource = 'Automatic IMU acquisition failed';
+                            console.warn('IMU acquisition failed:', e);
+                        } 
+                    }
 
                     if (disposed || token !== operationID) {
                         URL.revokeObjectURL(result.url);
@@ -332,95 +346,10 @@ export function render(container) {
         );
 
         note(
-            'Disable flash and enable Night Mode when available.',
+            'Disable flash and enable Night Mode if available. The app measures the device orientation and current time when taking a picture through this tool.',
             imageSection
         );
 
-
-        // --------------------------------------------------------------------
-        // Independent UTC and IMU metadata overrides
-        // --------------------------------------------------------------------
-
-        if (out) {
-
-            const metadataSection = section('Time & IMU metadata');
-            const metadataControls = buttonGroup(metadataSection);
-
-            // Update metadata without rerunning image-based processing.
-            function updateMetadata(values) {
-
-                Object.assign(out, values);
-
-                // Only invalidate the location estimate.
-                invalidate(5);
-
-                acquisition();
-            }
-
-            // Assign current system time.
-            actionButton(
-                'Assign current UTC',
-                () => updateMetadata({
-                    utc: new Date().toISOString(),
-                    timeSource: 'manual current time override'
-                }),
-                metadataControls
-            );
-
-            // Acquire a new IMU snapshot.
-            const imuButton = actionButton(
-                'Capture IMU',
-                async () => {
-
-                    const token = operationID;
-
-                    imuButton.disabled = true;
-                    imuButton.textContent = 'Sampling IMU...';
-
-                    try {
-                        const result = await sampleIMU();
-
-                        if (!disposed &&
-                            token === operationID &&
-                            stages[0].output === out) {
-
-                            updateMetadata({
-                                ...result,
-                                imuSource: 'manual current IMU override'
-                            });
-                        }
-                    }
-                    catch (e) {
-                        if (!disposed && token === operationID) {
-                            alert(String(e));
-                            imuButton.disabled = false;
-                            imuButton.textContent = 'Capture IMU';
-                        }
-                    }
-                },
-                metadataControls
-            );
-
-            // Clear metadata without removing the image.
-            actionButton(
-                'Clear assigned metadata',
-                () => updateMetadata({
-                    utc: null,
-                    sensors: null,
-                    imuUTC: null,
-                    screenAngle: null,
-                    timeSource: null,
-                    imuSource: null
-                }),
-                metadataControls,
-                { wide: true, secondary: true }
-            );
-
-            note(
-                'Keep the device steady between image and IMU capture.',
-                metadataSection
-            );
-        }
 
         // --------------------------------------------------------------------
         // Display image metadata and captured sensor measurements
@@ -484,7 +413,84 @@ export function render(container) {
         }
     }
 
+    // --------------------------------------------------------------------
+    // Independent UTC and IMU metadata overrides
+    // --------------------------------------------------------------------
 
+    if (out) {
+
+        const metadataSection = section('Metadata Overrides');
+        const metadataControls = buttonGroup(metadataSection);
+
+        // Update metadata without rerunning image-based processing.
+        function updateMetadata(values) {
+
+            Object.assign(out, values);
+
+            // Only invalidate the location estimate.
+            invalidate(5);
+
+            acquisition();
+        }
+
+        // Acquire a new UTC timestamp and IMU snapshot.
+        const imuButton = actionButton(
+            'Retake Measurements',
+            async () => {
+
+                const token = operationID;
+
+                imuButton.disabled = true;
+                imuButton.textContent = 'Measuring...';
+
+                try {
+                    const result = await sampleIMU();
+
+                    if (!disposed &&
+                        token === operationID &&
+                        stages[0].output === out) {
+
+                        updateMetadata({
+                            ...result,
+                            utc: result.imuUTC ?? new Date().toISOString(),
+                            timeSource: 'manual current time override',
+                            imuSource: 'manual current IMU override'
+                        });
+                    }
+                }
+                catch (e) {
+                    if (!disposed && token === operationID) {
+                        alert(String(e));
+                        imuButton.disabled = false;
+                        imuButton.textContent = 'Retake Measurements';
+                    }
+                }
+            },
+            metadataControls,
+            { secondary: true }
+        );
+
+        // Clear metadata without removing the image.
+        actionButton(
+            'Clear Measurements',
+            () => updateMetadata({
+                utc: null,
+                sensors: null,
+                imuUTC: null,
+                screenAngle: null,
+                timeSource: null,
+                imuSource: null
+            }),
+            metadataControls,
+            { secondary: true }
+        );
+
+        note(
+            'Only retake new sensor and time measurements here if loading a picture from files soon after taking the picture. These options will overwrite any existing measurements in this tool. Keep the device steady and facing the same direction that the loaded picture was taken from for accuracy during location estimate.',
+            metadataSection
+        );
+    }
+    
     // ------------------------------------------------------------------------
     // Full image viewer and replacement controls
     // ------------------------------------------------------------------------
